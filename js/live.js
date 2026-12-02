@@ -190,7 +190,7 @@
     for (var f = 0; f < 8; f++) for (var c = 0; c < 8; c++) {
       var r = orient === "w" ? f : 7 - f, k = orient === "w" ? c : 7 - c, s = "abcdefgh"[k] + (8 - r), pz = tab[r][k];
       html += '<div class="sq ' + ((r + k) % 2 ? "dk" : "lt") + (ul.indexOf(s) >= 0 ? " last" : "") + '">' +
-        (c === 7 ? '<b class="rk">' + (orient === "w" ? 8 - r : r + 1) + '</b>' : "") + (f === 7 ? '<b class="fl">' + "abcdefgh"[k] + '</b>' : "") +
+        (c === 7 ? '<b class="rk">' + (8 - r) + '</b>' : "") + (f === 7 ? '<b class="fl">' + "abcdefgh"[k] + '</b>' : "") +
         (pz ? pieceHtml(pz.color + pz.type.toUpperCase()) : "") + "</div>";
     }
     if (st.last) { // flecha amarilla de la última jugada, como en ChessBase
@@ -203,6 +203,7 @@
     }
     board.innerHTML = html;
     paintPieces(board);
+    markSel();
     // Partida terminada y viendo la posición final: el resultado grande encima del tablero (como en los torneos online)
     var fin = g.over && !inVar && ply === n ? { "1-0": "1-0", "0-1": "0-1", "1/2-1/2": "\u00bd\u2013\u00bd" }[g.tags.Result] : "";
     if (fin) board.setAttribute("data-result", fin); else board.removeAttribute("data-result");
@@ -904,10 +905,29 @@
     drag = null; dragging = false;
     if (pendingRender) { pendingRender = false; render(); }
   }
+  // Tocar una pieza la deja elegida (con sus casillas de destino) y tocar después el destino la mueve.
+  var tapSel = null;
+  function markSel() {
+    if (!tapSel) return;
+    if (!curCh || curCh.fen() !== tapSel.fen) { tapSel = null; return; }
+    var el = sqEl(tapSel.from); if (el) el.classList.add("from");
+    tapSel.moves.forEach(function (m) { var d = sqEl(m.to); if (d) d.classList.add("dest"); });
+  }
+  function clearSel() {
+    if (!tapSel) return;
+    tapSel = null;
+    Array.prototype.forEach.call(board.querySelectorAll(".dest, .from"), function (x) { x.classList.remove("dest", "from"); });
+  }
   board.addEventListener("pointerdown", function (e) {
     if (e.button !== 0 || !curCh || drag) return;
     var sq = sqAt(e); if (!sq) return;
-    var pz = curCh.get(sq); if (!pz || pz.color !== curCh.turn()) return;
+    if (tapSel && sq !== tapSel.from) {
+      var mv = null;
+      tapSel.moves.forEach(function (m) { if (m.to === sq && (!mv || m.promotion === "q")) mv = m; });
+      if (mv) { e.preventDefault(); clearSel(); lastPieceTap.sq = null; userMove(mv.san); render(); return; }
+    }
+    var pz = curCh.get(sq); if (!pz || pz.color !== curCh.turn()) { clearSel(); return; }
+    clearSel();
     var moves = curCh.moves({ square: sq, verbose: true });
     if (!moves.length) return;
     e.preventDefault();
@@ -931,10 +951,15 @@
     if (!drag) return;
     var to = sqAt(e), mv = null;
     if (to) drag.moves.forEach(function (m) { if (m.to === to && (!mv || m.promotion === "q")) mv = m; });
-    var from = drag.from, tap = !mv && to === from;
+    var from = drag.from, tap = !mv && to === from, moves = drag.moves;
     if (mv) userMove(mv.san);
     endDrag();
     if (mv) render();
+    // Toque sin arrastrar: la pieza queda elegida hasta tocar su destino (un segundo toque la suelta).
+    if (tap) {
+      if (lastPieceTap.sq === from && (e.timeStamp || performance.now()) - lastPieceTap.t < 500) tapSel = null;
+      else { tapSel = { from: from, moves: moves, fen: curCh.fen() }; markSel(); }
+    }
     // Doble pulsación sobre una pieza (ratón o dedo): se mueve a su mejor casilla según Stockfish
     // Se usa la hora real de la pulsación (e.timeStamp): si la página está ocupada (Stockfish, directo),
     // procesar la segunda pulsación tarda más y con Date.now() a veces hacían falta tres toques.
