@@ -112,7 +112,9 @@ if (create) {
   count = Math.min(Number(count) || 4, NAMES.length);
   hostToken = token();
   const session = await account('Organiza');
-  ({ id } = await api('', { method: 'POST', headers: { Authorization: 'Bearer ' + session }, body: JSON.stringify({ title: 'Prueba doble vuelta', mode: 'online', format: 'double-closed', minutes: 1, increment: 0, capacity: count, hostToken }) }));
+  // Con «doble N yo» queda una plaza más para ti: el torneo empieza cuando te apuntas desde la web.
+  const me = process.argv[4] === 'yo';
+  ({ id } = await api('', { method: 'POST', headers: { Authorization: 'Bearer ' + session }, body: JSON.stringify({ title: 'Prueba doble vuelta', mode: 'online', format: 'double-closed', minutes: me ? 5 : 1, increment: 0, capacity: count + (me ? 1 : 0), hostToken }) }));
   console.log(`Creado: ${ORIGIN}/jugar-torneo.html?id=${id}`);
 }
 count = Math.min(Number(count) || 9, NAMES.length);
@@ -135,6 +137,10 @@ for (const name of NAMES.filter(n => !t.standings.some(p => p.name === n)).slice
 }
 if (create) {
   await sleep(1500);
+  if (process.argv[4] === 'yo') {
+    console.log('Esperando a que te apuntes desde la web…');
+    for (let full = false; !full; await sleep(1000)) { const s = await api('/' + id); full = s.count >= s.capacity; }
+  }
   const host = new WebSocket(BASE.replace('http', 'ws') + '/api/tournaments/' + id + '/socket', { origin: ORIGIN });
   host.on('open', () => { host.send(JSON.stringify({ type: 'hello', hostToken })); setTimeout(() => host.send(JSON.stringify({ type: 'start' })), 800); });
   host.on('message', data => { const m = String(data); if (m.includes('"type":"error"')) console.log('Organizador:', m); });

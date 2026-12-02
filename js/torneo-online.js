@@ -1149,6 +1149,8 @@ function renderBoard() {
   for (const canvas of $('to-board').querySelectorAll('canvas[data-piece]')) paint(canvas, canvas.dataset.piece); // no el fondo (js/lienzos.js)
   if (activeSquare) $('to-board').querySelector(`[data-square="${activeSquare}"]`)?.focus({ preventScroll: true });
   $('to-board').classList.toggle('can-move', canMove() || premoving);
+  // Mientras juegas tu partida el dedo nunca desplaza la página desde el tablero (tampoco al reconectar o esperar al servidor).
+  $('to-board').classList.toggle('mine', !!myColor() && !state.game?.result);
   if (drag) $('to-board').querySelector(`[data-square="${drag.from}"] canvas`)?.classList.add('to-dragging');
   if (slideMove && !g.result) {
     const before = fenPieces(prevFen);
@@ -2031,6 +2033,9 @@ $('to-board').addEventListener('pointerdown', event => {
   const canvas = $('to-board').querySelector(`[data-square="${square}"] canvas`);
   if (!canvas) return;
   event.preventDefault(); // sin selección de texto ni arrastre nativo del navegador
+  // El dedo queda «atado» al tablero: al redibujarlo desaparece la casilla tocada y, sin esto, el móvil
+  // podía perder el soltar y la pieza se quedaba pegada (la pantalla parecía congelada).
+  try { $('to-board').setPointerCapture(event.pointerId); } catch {}
   // La pieza que se arrastra también es un lienzo (el modo oscuro del móvil no la recolorea).
   const size = $('to-board').getBoundingClientRect().width / 8, ghost = document.createElement('canvas');
   ghost.className = 'to-ghost'; ghost.setAttribute('aria-hidden', 'true');
