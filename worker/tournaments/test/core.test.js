@@ -509,18 +509,22 @@ test('suizo de 128 jugadores durante 7 rondas: 64 tableros y sin rivales repetid
 test('doble vuelta online: cada pareja juega dos partidas seguidas, una con cada color', () => {
   for (const n of [2, 4, 5, 6]) {
     const t = tournament(n, { format: 'double-closed', capacity: 20 }); startTournament(t, NOW); let now = NOW;
-    const leg = n % 2 ? n : n - 1;
-    assert.equal(t.rounds, 2 * leg);
+    assert.equal(t.rounds, n % 2 ? n : n - 1);
     for (let round = 1; round <= t.rounds; round++) {
-      const games = t.games.filter(g => g.round === round);
-      if (round % 2 === 0) {
-        // Mismos rivales que la ronda anterior, con los colores cambiados (y el mismo descanso).
-        const prev = t.games.filter(g => g.round === round - 1);
-        assert.deepEqual(games.filter(g => !g.bye).map(g => g.white + ':' + g.black).sort(), prev.filter(g => !g.bye).map(g => g.black + ':' + g.white).sort());
-        assert.deepEqual(games.filter(g => g.bye).map(g => g.white), prev.filter(g => g.bye).map(g => g.white));
+      const first = t.games.filter(g => g.round === round && !g.bye);
+      // La primera mesa que acaba empieza la revancha al instante, aunque las demás sigan jugando.
+      for (const [i, g] of first.entries()) {
+        act(t, g.white, false, { type: 'resign', game: g.id }, ++now);
+        const r = t.games.find(x => x.rematch === g.id);
+        assert.ok(r, 'falta la revancha');
+        assert.deepEqual([r.white, r.black, r.round, r.result], [g.black, g.white, round, null]);
+        assert.equal(r.lastAt, now);
+        assert.equal(t.status, 'playing');
+        // Las primeras que faltan más las revanchas ya empezadas: siempre una partida en juego por pareja.
+        assert.equal(t.games.filter(x => x.round === round && !x.result).length, first.length);
       }
-      for (const g of games.filter(g => !g.bye)) act(t, g.white, false, { type: 'resign', game: g.id }, ++now);
-      if (round < t.rounds) { now += BREAK_MS; advance(t, now); }
+      for (const g of t.games.filter(g => g.round === round && g.rematch)) act(t, g.white, false, { type: 'resign', game: g.id }, ++now);
+      if (round < t.rounds) { assert.equal(t.status, 'between'); now += BREAK_MS; advance(t, now); }
     }
     assert.equal(t.status, 'finished');
     const real = t.games.filter(g => !g.bye);

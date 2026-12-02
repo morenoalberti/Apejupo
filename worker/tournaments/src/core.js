@@ -270,15 +270,11 @@ export function closedPairs(players, round) {
   pairs.unshift(round % 2 ? [ids[k - 1], ids[n - 1]] : [ids[n - 1], ids[k - 1]]);
   return pairs;
 }
-// Emparejamientos [blancas, negras] de una ronda del Round-Robin. En la doble vuelta online cada pareja
-// juega dos rondas seguidas: la impar como sale en la tabla Berger y la par con los colores cambiados.
-// (En la presencial cada mesa es ya un mini-match de dos partidas y basta con una vuelta.)
+// Emparejamientos [blancas, negras] de una ronda del Round-Robin. En la doble vuelta cada pareja juega sus
+// dos partidas en la misma ronda: en la presencial es una mesa con el marcador conjunto y en la online la
+// revancha, con los colores cambiados, empieza en cuanto termina la primera (ver startRematches).
 export function closedRoundPairs(t, round) {
   const legRounds = t.players.length % 2 ? t.players.length : t.players.length - 1;
-  if (t.format === 'double-closed' && gamesPerTable(t) === 1) {
-    const pairs = closedPairs(t.players, Math.ceil(round / 2));
-    return round % 2 ? pairs : pairs.map(pair => [...pair].reverse());
-  }
   const pairs = closedPairs(t.players, (round - 1) % legRounds + 1);
   return round > legRounds ? pairs.map(pair => [...pair].reverse()) : pairs;
 }
@@ -306,6 +302,7 @@ function beginClosedRound(t, now) {
     if (rest) g.rest = true;
     t.games.push(g);
   }
+  startRematches(t, now);
 }
 
 // Suizo de club: busca primero una ronda completa sin rivales repetidos y aproxima puntuaciones y colores.
@@ -458,8 +455,8 @@ export function startTournament(t, now = Date.now()) {
   const n = t.players.length;
   // Se conserva la configuración del suizo por si se borran las rondas y se reabre la inscripción.
   if (isPresencial(t) && t.format === 'swiss') t.plannedRounds = t.rounds;
-  // Doble vuelta presencial: las dos partidas de cada emparejamiento se juegan en la misma ronda.
-  if (isClosed(t)) t.rounds = (n % 2 ? n : n - 1) * (t.format === 'double-closed' && gamesPerTable(t) === 1 ? 2 : 1);
+  // Doble vuelta: las dos partidas de cada emparejamiento se juegan en la misma ronda, seguidas.
+  if (isClosed(t)) t.rounds = n % 2 ? n : n - 1;
   // Un reto (también a varias partidas) enfrenta siempre a los mismos dos: no se limitan las rondas.
   else if (!isArena(t) && !t.challenge) t.rounds = Math.min(t.rounds, n % 2 ? n : n - 1);
   if (isArena(t) || isClosed(t)) {
@@ -481,7 +478,25 @@ function finishTournament(t, now) {
   t.status = 'finished'; t.finishedAt = now; t.nextRoundAt = null;
   t.expiresAt = now + RETENTION_MS;
 }
+// Doble vuelta online: en cuanto una pareja acaba la primera partida de la ronda empieza la revancha, con los
+// colores cambiados y sin esperar a las demás mesas. Si el rival ya se ha retirado, el punto es para quien sigue.
+function startRematches(t, now) {
+  if (isPresencial(t) || t.format !== 'double-closed' || t.status !== 'playing') return;
+  const active = new Set(t.players.filter(p => p.active).map(p => p.id)), byId = new Map(t.players.map(p => [p.id, p]));
+  // También la partida que ya se dio por ganada al empezar la ronda (rival retirado): son dos puntos. El descanso no.
+  for (const g of t.games.filter(g => g.round === t.round && g.result && !g.rest && !g.rematch)) {
+    if (t.games.some(x => x.round === t.round && x.rematch === g.id)) continue;
+    const a = byId.get(g.black), b = byId.get(g.white);
+    const present = [a, b].filter(p => p && active.has(p.id));
+    if (!present.length) continue;
+    const r = newGame(t, present[0], present.length === 2 ? present[1] : null, now);
+    r.rematch = g.id;
+    if (present.length < 2) { r.result = '1-0'; r.reason = 'Rival retirado: un punto'; r.finishedAt = now; }
+    t.games.push(r);
+  }
+}
 export function afterResults(t, now) {
+  startRematches(t, now);
   if (isArena(t)) {
     // Al cumplirse el tiempo se espera a las partidas en juego: todas cuentan para la clasificación final.
     if (t.status === 'playing' && (now >= t.endsAt || t.players.filter(p => p.active).length < 2) && !t.games.some(g => !g.result)) finishTournament(t, now);

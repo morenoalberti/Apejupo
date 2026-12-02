@@ -170,11 +170,8 @@ test('modalidades, formatos y cuatro minutos: creación, edición y compatibilid
   assert.equal(online.mode, 'online');
   for (let i = 0; i < 4; i++) joinTournament(online, 'Online ' + i, 'hash-' + i, NOW);
   startTournament(online, NOW);
-  assert.equal(online.rounds, 6);
-  for (let r = 1; r <= 6; r += 2) {
-    const [a, b] = [r, r + 1].map(n => closedRoundPairs(online, n).map(([w, k]) => [w?.id, k?.id]));
-    assert.deepEqual(b, a.map(([w, k]) => [k, w]));
-  }
+  assert.equal(online.rounds, 3);
+  assert.equal(closedRoundPairs(online, 1).length, 2);
   assert.ok(validResults(online).includes('+-'));
   assert.throws(() => tournament(0, { mode: 'otro' }), /modalidad/);
   const old = tournament(0, { mode: undefined, format: 'arena', duration: 15 });

@@ -92,7 +92,29 @@ function bot(id, name) {
   return { me, connect };
 }
 
+// Los torneos online piden cuenta: cada automático se crea la suya (en local, con CUENTAS_DESARROLLO="1",
+// el enlace de confirmación llega en la respuesta).
+async function account(nick) {
+  const post = (path, data) => fetch(BASE + path, { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).then(r => r.json());
+  const tail = randomBytes(3).toString('hex');
+  const r = await post('/api/cuentas/registro', { nick: `${nick}_${tail}`, email: `bot.${tail}@example.com`, password: 'clave-segura-1' });
+  if (!r.enlace) throw new Error('No se pudo crear la cuenta: ' + JSON.stringify(r));
+  await post('/api/cuentas/confirmar', { token: new URL(r.enlace).searchParams.get('confirmar') });
+  return r.session;
+}
+const plain = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+
 let [id, count] = process.argv.slice(2);
+// «doble»: crea un Round-Robin a doble vuelta online (1+0) y lo empieza en cuanto están todos.
+const create = id === 'doble';
+let hostToken = null;
+if (create) {
+  count = Math.min(Number(count) || 4, NAMES.length);
+  hostToken = token();
+  const session = await account('Organiza');
+  ({ id } = await api('', { method: 'POST', headers: { Authorization: 'Bearer ' + session }, body: JSON.stringify({ title: 'Prueba doble vuelta', mode: 'online', format: 'double-closed', minutes: 1, increment: 0, capacity: count, hostToken }) }));
+  console.log(`Creado: ${ORIGIN}/jugar-torneo.html?id=${id}`);
+}
 count = Math.min(Number(count) || 9, NAMES.length);
 if (!id) {
   const { tournaments } = await api('');
@@ -105,10 +127,18 @@ console.log(`Torneo «${t.title}» (${t.status}) · ${t.minutes}+${t.increment} 
 const bots = [];
 for (const name of NAMES.filter(n => !t.standings.some(p => p.name === n)).slice(0, count)) {
   const b = bot(id, name);
-  await api('/' + id + '/join', { method: 'POST', body: JSON.stringify({ name, token: b.me.token }) });
+  const session = t.mode === 'presencial' ? null : await account(plain(name));
+  await api('/' + id + '/join', { method: 'POST', headers: session ? { Authorization: 'Bearer ' + session } : {}, body: JSON.stringify({ name, token: b.me.token }) });
   b.connect(); bots.push(b);
   console.log(`  + ${name} inscrito y conectado`);
   await sleep(150);
+}
+if (create) {
+  await sleep(1500);
+  const host = new WebSocket(BASE.replace('http', 'ws') + '/api/tournaments/' + id + '/socket', { origin: ORIGIN });
+  host.on('open', () => { host.send(JSON.stringify({ type: 'hello', hostToken })); setTimeout(() => host.send(JSON.stringify({ type: 'start' })), 800); });
+  host.on('message', data => { const m = String(data); if (m.includes('"type":"error"')) console.log('Organizador:', m); });
+  host.on('error', () => {});
 }
 console.log(`\n${bots.length} jugadores automáticos listos. Esperando a que el organizador empiece el torneo…\n`);
 const done = setInterval(() => {
