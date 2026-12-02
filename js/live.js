@@ -311,7 +311,10 @@
 
   // Stockfish (worker desde cdnjs): barra de evaluación (puntos de vista de las blancas) y las 5 mejores líneas
   var sf = null, outstanding = 0, turnNow = "w", evalCache = {}, curFen = "", anTimer = null, lines = {}, linesTimer = null;
-  var DEPTH = 40, NLINES = 3, MAXLINES = 5;
+  // En el móvil se analiza menos a fondo: a profundidad 40 el motor no paraba nunca, calentaba el teléfono
+  // y la página dejaba de responder a ratos. A 24 el análisis termina en unos segundos y el procesador descansa.
+  var TOUCH = matchMedia("(hover: none), (pointer: coarse)").matches;
+  var DEPTH = TOUCH ? 24 : 40, NLINES = 3, MAXLINES = 5;
   try { NLINES = Math.min(MAXLINES, Math.max(1, +localStorage.getItem("apejupoLines") || 3)); } catch (_) {}
   function initSf() {
     if (sf !== null) return;
@@ -461,7 +464,8 @@
     } catch (_) { mini = false; }
   }
   function miniNext() {
-    if (miniBusy || !miniQ.length || !mini || (reviewState && reviewState.running)) return;
+    // En el móvil, con la partida abierta en grande, las miniaturas (que no se ven) esperan: el procesador queda para el análisis.
+    if (miniBusy || !miniQ.length || !mini || (reviewState && reviewState.running) || (TOUCH && !viewer.hidden)) return;
     miniBusy = miniQ.shift(); miniScore = null;
     mini.postMessage("position fen " + miniBusy.fen); mini.postMessage("go movetime 700");
   }
@@ -672,13 +676,15 @@
     curId = id; sel.value = id; gpickSync(); follow = true; ply = -1; vari = null; listKey = ""; anFen = "";
     viewer.style.left = viewer.style.top = viewer.style.transform = ""; // vuelve al centro
     $("lv-backdrop").hidden = false; viewer.hidden = false;
-    setTimeout(warmBest, 0);
+    if (!TOUCH) setTimeout(warmBest, 0); // en el móvil, el motor de la doble pulsación se carga al tocar una pieza
     render(); renderGrid();
   }
   function closeBig() {
     reviewStop("Revisión detenida al cerrar la partida.");
     viewer.hidden = true; $("lv-backdrop").hidden = true; vari = null;
     if (sf) { sf.terminate(); sf = null; outstanding = 0; } anFen = ""; rvStop();
+    if (bestSf) { bestSf.terminate(); bestSf = null; bestJob = null; }
+    miniNext(); // las miniaturas pendientes vuelven a evaluarse
   }
   $("lv-closebig").addEventListener("click", closeBig);
   // Compartir: enlace que abre directamente esta partida en grande (y la jugada vista, si no es la última)
@@ -921,6 +927,7 @@
   board.addEventListener("pointerdown", function (e) {
     if (e.button !== 0 || !curCh || drag) return;
     var sq = sqAt(e); if (!sq) return;
+    if (TOUCH) warmBest();
     if (tapSel && sq !== tapSel.from) {
       var mv = null;
       tapSel.moves.forEach(function (m) { if (m.to === sq && (!mv || m.promotion === "q")) mv = m; });
