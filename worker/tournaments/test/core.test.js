@@ -506,6 +506,34 @@ test('suizo de 128 jugadores durante 7 rondas: 64 tableros y sin rivales repetid
   assert.equal(t.status, 'finished');
 });
 
+test('doble vuelta online: cada pareja juega dos partidas seguidas, una con cada color', () => {
+  for (const n of [2, 4, 5, 6]) {
+    const t = tournament(n, { format: 'double-closed', capacity: 20 }); startTournament(t, NOW); let now = NOW;
+    const leg = n % 2 ? n : n - 1;
+    assert.equal(t.rounds, 2 * leg);
+    for (let round = 1; round <= t.rounds; round++) {
+      const games = t.games.filter(g => g.round === round);
+      if (round % 2 === 0) {
+        // Mismos rivales que la ronda anterior, con los colores cambiados (y el mismo descanso).
+        const prev = t.games.filter(g => g.round === round - 1);
+        assert.deepEqual(games.filter(g => !g.bye).map(g => g.white + ':' + g.black).sort(), prev.filter(g => !g.bye).map(g => g.black + ':' + g.white).sort());
+        assert.deepEqual(games.filter(g => g.bye).map(g => g.white), prev.filter(g => g.bye).map(g => g.white));
+      }
+      for (const g of games.filter(g => !g.bye)) act(t, g.white, false, { type: 'resign', game: g.id }, ++now);
+      if (round < t.rounds) { now += BREAK_MS; advance(t, now); }
+    }
+    assert.equal(t.status, 'finished');
+    const real = t.games.filter(g => !g.bye);
+    assert.equal(real.length, n * (n - 1));
+    for (const p of t.players) {
+      assert.equal(real.filter(g => g.white === p.id).length, n - 1);
+      assert.equal(real.filter(g => g.black === p.id).length, n - 1);
+    }
+    // Las negras ganan siempre: cada uno gana su partida con negras contra cada rival.
+    for (const row of standings(t)) assert.equal(row.points, n - 1);
+  }
+});
+
 test('cerrado: todos contra todos una vez, descanso sin punto y colores equilibrados', () => {
   for (const n of [2, 5, 6, 9, 10]) {
     const t = tournament(n, { format: 'closed', capacity: 20 }); startTournament(t, NOW); let now = NOW;

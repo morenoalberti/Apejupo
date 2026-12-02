@@ -76,7 +76,7 @@ export function createTournament(input, id, hostHash, now = Date.now()) {
   const title = cleanName(input.title, 70);
   const mode = input.mode || 'online';
   requireThat(['online', 'presencial'].includes(mode), 'Elige la modalidad del torneo.');
-  const formats = mode === 'presencial' ? ['swiss', 'closed', 'double-closed'] : ['arena', 'swiss', 'closed'];
+  const formats = mode === 'presencial' ? ['swiss', 'closed', 'double-closed'] : ['arena', 'swiss', 'closed', 'double-closed'];
   requireThat(!input.format || formats.includes(input.format), 'Elige un formato válido para esta modalidad.');
   const format = input.format || 'swiss';
   const minutes = Number(input.minutes), increment = Number(input.increment);
@@ -270,24 +270,32 @@ export function closedPairs(players, round) {
   pairs.unshift(round % 2 ? [ids[k - 1], ids[n - 1]] : [ids[n - 1], ids[k - 1]]);
   return pairs;
 }
+// Emparejamientos [blancas, negras] de una ronda del Round-Robin. En la doble vuelta online cada pareja
+// juega dos rondas seguidas: la impar como sale en la tabla Berger y la par con los colores cambiados.
+// (En la presencial cada mesa es ya un mini-match de dos partidas y basta con una vuelta.)
+export function closedRoundPairs(t, round) {
+  const legRounds = t.players.length % 2 ? t.players.length : t.players.length - 1;
+  if (t.format === 'double-closed' && gamesPerTable(t) === 1) {
+    const pairs = closedPairs(t.players, Math.ceil(round / 2));
+    return round % 2 ? pairs : pairs.map(pair => [...pair].reverse());
+  }
+  const pairs = closedPairs(t.players, (round - 1) % legRounds + 1);
+  return round > legRounds ? pairs.map(pair => [...pair].reverse()) : pairs;
+}
 // Round-Robin: el calendario entero sale del sorteo. Las rondas que faltan, para enseñarlas en la página:
 // [{ round, pairs: [[blancas, negras]] }] con null en el hueco del descanso.
 export function closedSchedule(t) {
   if (!isClosed(t) || !['playing', 'between'].includes(t.status)) return [];
-  const legRounds = t.players.length % 2 ? t.players.length : t.players.length - 1, out = [];
+  const out = [];
   for (let round = t.round + 1; round <= t.rounds; round++) {
-    const pairs = closedPairs(t.players, (round - 1) % legRounds + 1).map(pair => (round > legRounds ? [...pair].reverse() : pair).map(p => p?.id || null));
-    out.push({ round, pairs });
+    out.push({ round, pairs: closedRoundPairs(t, round).map(pair => pair.map(p => p?.id || null)) });
   }
   return out;
 }
 function beginClosedRound(t, now) {
   t.round++;
   t.nextRoundAt = null; t.status = 'playing'; t.notice = '';
-  const legRounds = t.players.length % 2 ? t.players.length : t.players.length - 1;
-  const pairs = closedPairs(t.players, (t.round - 1) % legRounds + 1);
-  for (const pair of pairs) {
-    const [a, b] = t.round > legRounds ? [...pair].reverse() : pair;
+  for (const [a, b] of closedRoundPairs(t, t.round)) {
     const present = [a, b].filter(p => p && p.active);
     if (present.length === 2) { t.games.push(newGame(t, a, b, now)); continue; }
     if (!present.length) continue;

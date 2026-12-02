@@ -799,9 +799,10 @@ function renderPresencial() {
   const tit = p => p.title ? `<span class="to-pz-title${/^A[GIFC]M$/.test(p.title) ? ' arena' : ''}">${esc(p.title)}</span>` : '';
   const flag = p => p.fed && window.U?.flag ? window.U.flag(p.fed) : '';
   const cellName = (p, won) => `<td class="to-pt-name${won ? ' won' : ''}">${flag(p)}<span class="to-pt-inline">${tit(p)}</span><span class="to-pt-full">${esc(p.name)}</span><span class="to-pt-short">${esc(shortName(p.name))}</span></td>`;
-  // Doble vuelta presencial: cada mesa es un mini-match de dos partidas (2-0, 1,5-0,5, 1-1…), como en RondaSwiss.
-  const games2 = closed(t) && t.format === 'double-closed', perTable = games2 ? 2 : 1;
-  const options = games2 ? [['2-0', '2-0'], ['1.5-0.5', '1,5-0,5'], ['1-1', '1-1'], ['0.5-1.5', '0,5-1,5'], ['0-2', '0-2'], ['+-', '+-'], ['-+', '-+']]
+  // Doble vuelta presencial: cada mesa es un mini-match de dos partidas (2-0, 0-2, 1,5-0,5, 0,5-1,5, 1-1), sin incomparecencias.
+  // En la online cada partida es una ronda (la pareja repite en la siguiente con los colores cambiados).
+  const games2 = t.mode === 'presencial' && t.format === 'double-closed', perTable = games2 ? 2 : 1;
+  const options = games2 ? [['2-0', '2-0'], ['0-2', '0-2'], ['1.5-0.5', '1,5-0,5'], ['0.5-1.5', '0,5-1,5'], ['1-1', '1-1']]
     : [['1-0', '1-0'], ['1/2-1/2', '½-½'], ['0-1', '0-1'], ['+-', '+-'], ['-+', '-+']];
   const score = r => r ? (options.find(([v]) => v === r)?.[1] || r.replace('1/2-1/2', '½-½')) : '';
   ptOptions = options;
@@ -1316,7 +1317,7 @@ $('to-start-time').insertAdjacentHTML('beforeend', Array.from({ length: 96 }, (_
 }).join(''));
 function localDay(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 const modeFormats = {
-  online: [['arena', 'Arena'], ['swiss', 'Sistema suizo'], ['closed', 'Round-Robin']],
+  online: [['arena', 'Arena'], ['swiss', 'Sistema suizo'], ['closed', 'Round-Robin'], ['double-closed', 'Round-Robin doble vuelta']],
   presencial: [['swiss', 'Sistema suizo'], ['closed', 'Round-Robin'], ['double-closed', 'Round-Robin doble vuelta']]
 };
 function syncMode(format = $('to-format').value) {

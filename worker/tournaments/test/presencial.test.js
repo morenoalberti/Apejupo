@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTournament, editTournament, joinTournament, act, advance, snapshot, standings, nextAlarm, exportPgn } from '../src/core.js';
+import { createTournament, editTournament, joinTournament, act, advance, snapshot, standings, nextAlarm, exportPgn, startTournament, closedRoundPairs, validResults } from '../src/core.js';
 
 const NOW = 1800000000000;
 const input = { title: 'Presencial del club', mode: 'presencial', format: 'swiss', minutes: 4, increment: 3, rounds: 5, capacity: 32 };
@@ -165,7 +165,17 @@ test('modalidades, formatos y cuatro minutos: creación, edición y compatibilid
     assert.equal(t.format, format);
   }
   assert.throws(() => tournament(0, { format: 'arena' }), /formato/);
-  assert.throws(() => tournament(0, { mode: 'online', format: 'double-closed' }), /formato/);
+  // Doble vuelta online: cada pareja juega dos rondas seguidas, la segunda con los colores cambiados.
+  const online = tournament(0, { mode: 'online', format: 'double-closed' });
+  assert.equal(online.mode, 'online');
+  for (let i = 0; i < 4; i++) joinTournament(online, 'Online ' + i, 'hash-' + i, NOW);
+  startTournament(online, NOW);
+  assert.equal(online.rounds, 6);
+  for (let r = 1; r <= 6; r += 2) {
+    const [a, b] = [r, r + 1].map(n => closedRoundPairs(online, n).map(([w, k]) => [w?.id, k?.id]));
+    assert.deepEqual(b, a.map(([w, k]) => [k, w]));
+  }
+  assert.ok(validResults(online).includes('+-'));
   assert.throws(() => tournament(0, { mode: 'otro' }), /modalidad/);
   const old = tournament(0, { mode: undefined, format: 'arena', duration: 15 });
   assert.equal(old.mode, 'online'); assert.equal(old.minutes, 4);
@@ -257,12 +267,14 @@ test('marcadores de doble vuelta e incomparecencias: puntos, victorias y desempa
   act(t, null, true, { type: 'start' }, NOW);
   const [g1, g2] = t.games.filter(g => g.round === 1 && !g.bye);
   act(t, null, true, { type: 'presencial-result', game: g1.id, result: '1.5-0.5' }, NOW);
-  act(t, null, true, { type: 'presencial-result', game: g2.id, result: '-+' }, NOW);
+  // En la doble vuelta solo hay marcadores de mini-match: ni partidas sueltas ni incomparecencias.
+  for (const result of ['+-', '-+', '1-0']) assert.throws(() => act(t, null, true, { type: 'presencial-result', game: g2.id, result }, NOW), /válido/);
+  act(t, null, true, { type: 'presencial-result', game: g2.id, result: '0-2' }, NOW);
   const rows = standings(t), row = id => rows.find(r => r.id === id);
   assert.equal(row(g1.white).points, 1.5); assert.equal(row(g1.black).points, .5);
   assert.equal(row(g2.white).points, 0); assert.equal(row(g2.black).points, 2);
   assert.equal(row(g1.white).wins, 1); assert.equal(row(g2.black).wins, 1);
-  assert.equal(row(g2.black).sheet[0].forfeit, true); assert.equal(row(g1.white).sheet[0].n, 2);
+  assert.equal(row(g2.black).sheet[0].forfeit, undefined); assert.equal(row(g1.white).sheet[0].n, 2);
   // Partida normal: +- y -+ valen un punto; los marcadores de doble vuelta no se aceptan.
   const s = tournament(4);
   act(s, null, true, { type: 'start' }, NOW);
