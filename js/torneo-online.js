@@ -154,6 +154,14 @@ function pauseButton(id, paused) {
 }
 // «15 nov, 16:00 h.»
 function date(value) { return new Intl.DateTimeFormat(document.documentElement.lang === 'en' ? 'en-GB' : 'es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(value) + (document.documentElement.lang === 'en' ? '' : ' h.'); }
+function cardDate(value) {
+  const options = { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+  if (document.documentElement.lang === 'en') return new Intl.DateTimeFormat('en-GB', options).format(value);
+  const parts = new Intl.DateTimeFormat('es', options).formatToParts(value);
+  const part = type => parts.find(p => p.type === type).value;
+  const capital = text => text[0].toUpperCase() + text.slice(1);
+  return `${capital(part('weekday'))} ${part('day')} de ${capital(part('month').replace(/\.$/, ''))}., ${part('hour')}:${part('minute')} h.`;
+}
 function name(id) { return state?.standings.find(p => p.id === id)?.name || 'Jugador'; }
 // ELO del jugador (las cuentas; los invitados no tienen) y nombre con el ELO detrás, para los tableros.
 function eloOf(id) { return state?.standings.find(p => p.id === id)?.rating || null; }
@@ -209,7 +217,7 @@ function eventCard(t) {
     : live ? `${icons.play}<span>${arena(t) || !t.rounds ? statuses[t.status] : `${statuses[t.status]} · Ronda ${t.round}/${t.rounds}`}</span>`
     : `${icons.format}<span>${statuses[t.status]}</span>`;
   const meta = [systemLabel(t), ...(waiting ? [] : [`<span translate="no">${t.minutes}+${t.increment}</span>`, ...(t.challenge ? [] : [presencial(t) ? 'Presencial' : 'Online'])]),
-    waiting ? (t.startsAt ? esc(date(t.startsAt)) : 'Inicio a cargo del organizador') : `${count} jugadores`];
+    waiting ? (t.startsAt ? esc(cardDate(t.startsAt)) : 'Inicio a cargo del organizador') : `${count} jugadores`];
   // Barra: plazas ocupadas (por empezar) o rondas jugadas (en juego).
   const bar = (label, value, width) => `<div class="to-ev-bar"><div><span>${label}</span><span>${value}</span></div><i><b style="width:${width}%"></b></i></div>`;
   const progress = waiting ? bar('Plazas', `${count} / ${t.capacity}`, pct(count, t.capacity))

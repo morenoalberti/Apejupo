@@ -23,7 +23,7 @@ const server = http.createServer((req, res) => {
     const base = 'http://127.0.0.1:' + server.address().port;
     browser = await chromium.launch({ channel: 'msedge', headless: true });
     for (const width of [1280, 390]) {
-      const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: 'dark' });
+      const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: 'dark', timezoneId: 'Europe/Madrid' });
       let events = sample, requests = 0;
       const errors = []; page.on('pageerror', e => errors.push(e.message));
       await page.route('**/*', route => {
@@ -37,6 +37,8 @@ const server = http.createServer((req, res) => {
       await page.goto(base + '/jugar-torneo.html');
       await page.locator('.to-event').first().waitFor();
       assert.deepEqual(await displayed(), ['Torneo 4', 'Torneo 8', 'Torneo f']);
+      assert.match(await page.locator('.to-ev-meta').nth(0).innerText(), /Viernes 4 de Dic\., 21:00 h\./);
+      assert.match(await page.locator('.to-ev-meta').nth(1).innerText(), /Martes 8 de Dic\., 21:00 h\./);
       fs.mkdirSync(path.join(root, 'build/torneos-orden-qa'), { recursive: true });
       await page.screenshot({ path: path.join(root, `build/torneos-orden-qa/listado-${width}.png`), fullPage: true });
       events = full; await page.locator('#to-refresh').click();
