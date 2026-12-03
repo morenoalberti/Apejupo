@@ -1,7 +1,7 @@
 // Cartel PNG generado en el navegador; la vista previa y el portapapeles usan la misma imagen.
 const FONT = '"Segoe UI", Arial, sans-serif';
 const COLORS = { text: '#edf3fc', muted: '#aebed4', gold: '#f2c568', line: '#2d4463' };
-let dialog, image, copy, status, download, activeBlob, activeUrl, generation = 0;
+let dialog, image, copy, status, download, activeBlob, activeUrl, copyingGeneration = null, generation = 0;
 
 function rounded(ctx, x, y, width, height, radius, fill, stroke) {
   ctx.beginPath(); ctx.roundRect(x, y, width, height, radius);
@@ -187,6 +187,37 @@ function release() {
   if (activeUrl) URL.revokeObjectURL(activeUrl);
   activeUrl = null; activeBlob = null; image.removeAttribute('src');
 }
+async function copyImage() {
+  if (!activeBlob || copyingGeneration === generation) return;
+  const version = generation, blob = activeBlob;
+  copyingGeneration = version; copy.disabled = true; copy.textContent = 'Copiando…';
+  status.textContent = 'Copiando únicamente la imagen del cartel…'; download.hidden = true;
+  try {
+    if (!navigator.clipboard?.write || !window.ClipboardItem) throw new Error('Portapapeles no disponible');
+    // La primera escritura se hace dentro del clic o gesto de copiar, sin esperar a dibujar ni cargar nada.
+    // Solo se reintentan fallos temporales; los permisos denegados requieren otro gesto del usuario.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        break;
+      } catch (error) {
+        if (version !== generation) return;
+        if (attempt >= 2 || !['UnknownError', 'AbortError', 'NotReadableError'].includes(error?.name)) throw error;
+        await new Promise(resolve => setTimeout(resolve, 120 * (attempt + 1)));
+        if (version !== generation) return;
+      }
+    }
+    if (version !== generation) return;
+    status.textContent = 'Imagen copiada. Ya puedes pegarla en WhatsApp.'; copy.textContent = 'Copiado';
+  } catch {
+    if (version !== generation) return;
+    status.textContent = 'No se ha podido copiar. Pulsa Copiar otra vez o descarga la imagen para adjuntarla en WhatsApp.';
+    copy.textContent = 'Copiar'; download.hidden = false;
+  } finally {
+    if (copyingGeneration === version) copyingGeneration = null;
+    if (version === generation) copy.disabled = false;
+  }
+}
 function ensureDialog() {
   if (dialog) return;
   dialog = document.createElement('dialog'); dialog.id = 'to-share-dialog'; dialog.className = 'to-dialog to-share-dialog';
@@ -194,23 +225,19 @@ function ensureDialog() {
   dialog.innerHTML = '<div class="to-section-head"><h2 id="to-share-title">Compartir torneo</h2><button class="btn-ghost" type="button" aria-label="Cerrar">×</button></div><div class="to-share-preview"><img id="to-share-image" hidden></div><p id="to-share-status" role="status" aria-live="polite"></p><div class="to-actions"><a id="to-share-download" class="btn-ghost" download="torneo-semanal-apejupo.png" hidden>Descargar imagen</a><button id="to-share-copy" class="btn" type="button" disabled>Copiar</button></div>';
   document.body.append(dialog);
   image = dialog.querySelector('#to-share-image'); copy = dialog.querySelector('#to-share-copy');
+  image.draggable = false; copy.title = 'Copiar solo la imagen del cartel';
   status = dialog.querySelector('#to-share-status'); download = dialog.querySelector('#to-share-download');
   dialog.querySelector('[aria-label="Cerrar"]').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => { generation++; release(); });
-  copy.addEventListener('click', async () => {
-    if (!activeBlob) return;
-    const version = generation; copy.disabled = true;
-    try {
-      if (!navigator.clipboard?.write || !window.ClipboardItem) throw new Error('Portapapeles no disponible');
-      // Solo el PNG del cartel: nunca HTML de la ventana, texto ni enlaces en el portapapeles.
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': activeBlob })]);
-      if (version !== generation) return;
-      status.textContent = 'Imagen copiada. Ya puedes pegarla en WhatsApp.'; copy.textContent = 'Copiado';
-    } catch {
-      if (version !== generation) return;
-      status.textContent = 'No se pudo copiar la imagen. Puedes descargarla y adjuntarla en WhatsApp.';
-      download.hidden = false;
-    } finally { if (version === generation) copy.disabled = false; }
+  copy.addEventListener('click', copyImage);
+  // Ctrl/Cmd+C y la opción «Copiar» del navegador tampoco deben copiar el diálogo como HTML.
+  document.addEventListener('keydown', event => {
+    if (!dialog.open || !(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'c') return;
+    event.preventDefault(); copyImage();
+  }, true);
+  document.addEventListener('copy', event => {
+    if (!dialog.open) return;
+    event.preventDefault(); copyImage();
   });
 }
 export async function openTournamentShare(info) {
@@ -226,7 +253,7 @@ export async function openTournamentShare(info) {
     image.src = activeUrl; download.href = activeUrl; await image.decode();
     if (version !== generation) return;
     image.hidden = false; copy.disabled = false;
-    status.textContent = 'Pulsa Copiar y pega la imagen en WhatsApp.';
+    status.textContent = 'Copiar guarda solo el cartel, sin esta ventana. Después, pégalo en WhatsApp.';
   } catch {
     if (version === generation) status.textContent = 'No se pudo crear la imagen. Cierra esta ventana y vuelve a intentarlo.';
   } finally { if (version === generation) dialog.removeAttribute('aria-busy'); }

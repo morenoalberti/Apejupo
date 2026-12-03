@@ -27,7 +27,7 @@ const server = http.createServer((req, res) => {
     browser = await chromium.launch({ channel: 'msedge', headless: true });
     fs.mkdirSync(output, { recursive: true });
     for (const width of [1280, 390]) {
-      const context = await browser.newContext({ viewport: { width, height: 900 }, timezoneId: 'Europe/Madrid', permissions: ['clipboard-read', 'clipboard-write'] });
+      const context = await browser.newContext({ viewport: { width, height: 900 }, timezoneId: 'Europe/Madrid' });
       const page = await context.newPage(), errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.route('**/*', route => {
@@ -49,6 +49,56 @@ const server = http.createServer((req, res) => {
       await page.screenshot({ path: path.join(output, `dialogo-${width}.png`) });
       await page.locator('#to-share-copy').click();
       await page.waitForFunction(() => document.getElementById('to-share-status').textContent.includes('Imagen copiada'));
+      if (width === 1280) {
+        // Pegado nativo con Ctrl+V en otra pestaña, sin conceder permisos de lectura ni escritura por adelantado.
+        const pastePage = await context.newPage();
+        await pastePage.goto(base + '/jugar-torneo.html');
+        await pastePage.evaluate(() => {
+          const target = document.createElement('div'); target.id = 'paste-target'; target.contentEditable = 'true';
+          Object.assign(target.style, { position: 'fixed', inset: '0 auto auto 0', width: '350px', height: '150px', zIndex: '99999', background: 'white' });
+          document.body.append(target);
+          target.addEventListener('paste', async event => {
+            event.preventDefault();
+            const files = [...event.clipboardData.files], plain = event.clipboardData.getData('text/plain'), html = event.clipboardData.getData('text/html');
+            const bitmap = files[0] ? await createImageBitmap(files[0]) : null;
+            window.lastPaste = { count: files.length, type: files[0]?.type, width: bitmap?.width, height: bitmap?.height, plain, html };
+            bitmap?.close();
+          });
+        });
+        const expectedHeight = await image.evaluate(img => img.naturalHeight);
+        for (let attempt = 0; attempt < 5; attempt++) {
+          await page.bringToFront();
+          if (attempt === 2) await page.evaluate(() => {
+            const nativeWrite = navigator.clipboard.write.bind(navigator.clipboard); window.writeAttempts = 0;
+            Object.defineProperty(navigator.clipboard, 'write', { configurable: true, value: items => {
+              if (++window.writeAttempts === 1) return Promise.reject(new DOMException('Portapapeles ocupado', 'UnknownError'));
+              return nativeWrite(items);
+            } });
+          });
+          if (attempt % 2) {
+            // Ni siquiera seleccionando el cuadro entero debe copiarse su HTML.
+            await page.evaluate(() => { const selection = getSelection(); selection.selectAllChildren(document.getElementById('to-share-dialog')); });
+            await page.keyboard.press('Control+c');
+          } else await page.locator('#to-share-copy').click();
+          await page.waitForFunction(() => document.getElementById('to-share-status').textContent.includes('Imagen copiada'));
+          if (attempt === 2) {
+            assert.equal(await page.evaluate(() => window.writeAttempts), 2);
+            await page.evaluate(() => delete navigator.clipboard.write);
+          }
+          await pastePage.bringToFront();
+          await pastePage.evaluate(() => { window.lastPaste = null; });
+          await pastePage.locator('#paste-target').click(); await pastePage.keyboard.press('Control+v');
+          await pastePage.waitForFunction(() => window.lastPaste);
+          const pasted = await pastePage.evaluate(() => window.lastPaste);
+          assert.equal(pasted.count, 1); assert.equal(pasted.type, 'image/png');
+          assert.equal(pasted.width, 1080); assert.equal(pasted.height, expectedHeight);
+          assert.equal(pasted.plain, '');
+          assert.ok(!/Compartir torneo|Copiado|jugar-torneo\.html/.test(pasted.html));
+        }
+        await pastePage.close(); await page.bringToFront();
+        console.log('OK: 5 pegados nativos seguidos, botón y Ctrl+C, sin cuadro ni URL; fallo temporal recuperado');
+      }
+      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
       // Compara los píxeles del PNG del portapapeles con los de la vista previa, incluso si el navegador lo recodifica.
       const sameImage = await page.evaluate(async () => {
         const preview = await (await fetch(document.getElementById('to-share-image').src)).blob();
@@ -72,11 +122,14 @@ const server = http.createServer((req, res) => {
       const manualAlt = await image.getAttribute('alt');
       for (const value of ['A cargo del organizador', 'Presencial', '1 h', 'Inscripción con clave', '12 inscritos / 128 plazas']) assert.ok(manualAlt.includes(value), value);
       assert.equal(await page.locator('#to-share-copy').textContent(), 'Copiar');
-      // Si se deniega copiar, no se afirma que se ha copiado y se ofrece el mismo PNG como descarga.
+      // Si falla después de haber copiado antes, tampoco debe conservar el estado «Copiado».
+      await page.locator('#to-share-copy').click();
+      await page.waitForFunction(() => document.getElementById('to-share-status').textContent.includes('Imagen copiada'));
       await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write: () => Promise.reject(new Error('Permiso denegado')) } }));
       await page.locator('#to-share-copy').click();
       await page.locator('#to-share-download').waitFor({ state: 'visible' });
-      assert.match(await page.locator('#to-share-status').textContent(), /No se pudo copiar/);
+      assert.match(await page.locator('#to-share-status').textContent(), /No se ha podido copiar/);
+      assert.equal(await page.locator('#to-share-copy').textContent(), 'Copiar');
       assert.equal(await page.locator('#to-share-download').getAttribute('href'), await image.getAttribute('src'));
       assert.deepEqual(errors, []);
       await context.close();
