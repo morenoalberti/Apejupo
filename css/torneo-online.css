@@ -356,6 +356,15 @@
 .to-dialog::backdrop { background: #07101fbb; backdrop-filter: blur(3px); }
 .to-dialog h2 { font-size: 1.25rem; margin: 0; }
 .to-dialog p { font-size: .9rem; }
+.to-dialog.to-share-dialog { width: min(660px, calc(100vw - 24px)); padding: 18px; }
+.to-share-dialog .to-section-head { margin-bottom: 12px; }
+.to-share-preview { min-height: 120px; border-radius: 12px; background: #0b1525; }
+.to-share-preview img { display: block; width: auto; max-width: 100%; max-height: 60dvh; margin: auto; border-radius: 12px; }
+.to-share-dialog [hidden] { display: none !important; }
+.to-share-link { display: block; margin-top: 12px; overflow-wrap: anywhere; font-size: .8rem; }
+.to-share-dialog #to-share-status { margin: 10px 0; color: var(--muted); }
+.to-share-dialog > .to-actions { justify-content: flex-end; }
+.to-share-dialog #to-share-copy { min-width: 120px; background: var(--blue); color: #fff; }
 .to-dialog input, .to-dialog select { width: 100%; }
 /* Nombre y formato en la misma línea; el formato, tan ancho como su opción más larga */
 .to-name-format { display: grid; grid-template-columns: minmax(50%, 1fr) minmax(0, auto); gap: 0 12px; align-items: end; } /* en el móvil el nombre conserva al menos la mitad */

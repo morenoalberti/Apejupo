@@ -5,6 +5,7 @@ import { searchPlayers, findExact, warmUp, birthYears, reportRatings } from './t
 import { createPrizePanel } from './torneo-premios.js?v=20261119-condiciones';
 import { createTrfPanel } from './torneo-trf.js?v=20261119-trf4';
 import { createFederationPicker } from './selector-federacion.js';
+import { openTournamentShare } from './torneo-compartir.js?v=20261203-cartel1';
 
 const $ = id => document.getElementById(id);
 const trfPanel = createTrfPanel({ request: trfRequest, lookup: reportRatings });
@@ -2286,8 +2287,41 @@ $('to-delete-ended').addEventListener('click', async () => {
   await loadLobby(); failed = ended.filter(t => lobby.has(t.id)).length;
   message(failed ? `No se ${failed === 1 ? 'pudo borrar 1 torneo' : `pudieron borrar ${failed} torneos`}. Vuelve a intentarlo.` : '', !!failed);
 });
+function shareTournament(t) {
+  const start = Number(t.startsAt), scheduled = Number.isFinite(start) && start > 0;
+  const when = scheduled ? new Date(start) : null;
+  const count = t.listed ?? t.count ?? 0;
+  const [win, draw] = SCORING[t.scoring] || SCORING['1'];
+  const tb = t.tiebreaks?.length ? t.tiebreaks : TB_DEFAULT[tbFamily(t.format)];
+  const url = new URL('https://apejupo.com/jugar-torneo.html'); url.searchParams.set('id', t.id);
+  return openTournamentShare({
+    title: t.title, status: statuses[t.editable ? 'waiting' : t.status], url: url.href,
+    weekday: when ? new Intl.DateTimeFormat('es', { weekday: 'long' }).format(when).toLocaleUpperCase('es') : 'INICIO DEL TORNEO',
+    date: when ? new Intl.DateTimeFormat('es', { day: 'numeric', month: 'long', year: 'numeric' }).format(when)
+      + ' · ' + new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' }).format(when) + ' h.' : 'A cargo del organizador',
+    timezone: when ? `Hora local · ${new Intl.DateTimeFormat().resolvedOptions().timeZone}` : 'Sin fecha programada',
+    fields: [
+      { label: 'Modalidad', value: presencial(t) ? 'Presencial' : 'Online en Apejupo' },
+      { label: 'Sistema de juego', value: t.challenge ? formatLabel(t) : arena(t) ? 'Arena' : t.format === 'double-closed' ? 'Round-Robin · doble vuelta' : closed(t) ? 'Round-Robin' : 'Sistema suizo' },
+      { label: 'Ritmo de juego', value: `${t.minutes} min + ${t.increment} s/jugada` },
+      { label: 'Jugadores y plazas', value: `${count} ${count === 1 ? 'inscrito' : 'inscritos'} / ${t.capacity} plazas` },
+      { label: arena(t) ? 'Duración' : 'Rondas', value: arena(t) ? duration(t.duration) : t.rounds ? `${t.rounds} rondas` : 'Según inscritos' },
+      { label: 'Acceso', value: t.locked ? 'Inscripción con clave' : 'Sin clave de inscripción' },
+      { label: 'Victoria / tablas / derrota', value: arena(t) ? '2 / 1 / 0 · rachas Arena' : `${win} / ${draw === .5 ? '½' : draw} / 0 puntos` },
+      { label: 'Desempates', value: arena(t) ? 'Victorias, menos partidas y sorteo' : [...(t.challenge ? [] : tb).map(key => TB[key]?.[0]).filter(Boolean), 'Sorteo'].join(' · ') }
+    ]
+  });
+}
 for (const listId of ['to-events', 'to-finished-events']) $(listId).addEventListener('click', async event => {
   if (event.target.closest('[data-create]')) { $('to-create-open').click(); return; }
+  const share = event.target.closest('.to-ev-share');
+  if (share) {
+    const t = lobby.get(share.closest('[data-tournament-id]')?.dataset.tournamentId); if (!t) return;
+    share.disabled = true;
+    try { await shareTournament(t); } catch { message('No se pudo crear la imagen del torneo. Vuelve a intentarlo.', true); }
+    finally { share.disabled = false; }
+    return;
+  }
   const pencil = event.target.closest('[data-edit]');
   if (pencil) { try { await openEdit(pencil.dataset.edit); } catch (error) { message(error.message, true); } return; }
   const button = event.target.closest('[data-delete]'); if (!button) return;
