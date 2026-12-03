@@ -79,6 +79,10 @@
 .to-podium-step small { font-size: .7rem; font-weight: 500; vertical-align: super; }
 .to-ev-joined { align-self: flex-start; padding: 3px 9px; border-radius: 7px; font-size: .76rem; font-weight: 600; color: #16a34a; background: #22c55e1f; }
 .to-event-actions { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: auto; }
+.to-event-actions.has-share { gap: 6px; }
+.has-share .to-ev-btn { min-width: 0; padding-inline: 8px; }
+.to-event .to-ev-share { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid color-mix(in srgb, var(--blue) 40%, var(--line)); border-radius: 8px; background: color-mix(in srgb, var(--blue) 8%, transparent); color: var(--blue); }
+.to-ev-share:hover { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 16%, transparent); }
 .to-ev-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 7px 12px; border-radius: 9px; font-size: .88rem; font-weight: 600; text-decoration: none; transition: filter .15s, background .15s; }
 .to-ev-btn.blue { background: var(--blue); color: #fff; }
 .to-ev-btn.gold { background: #f5b942; color: #2b1d02; }

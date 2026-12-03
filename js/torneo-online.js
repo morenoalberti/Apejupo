@@ -237,7 +237,7 @@ function eventCard(t) {
   return `<article class="to-event ${t.editable ? 'waiting' : t.status}${t.joined && !ended ? ' joined' : ''}"><div class="to-ev-strip">${strip}${t.locked ? `<span class="to-ev-lock" title="Inscripción con clave">${icons.lock}</span>` : ''}</div>`
     + `<div class="to-ev-body"><div class="to-ev-title">${icons.format}<h3 translate="no" title="${esc(t.title)}">${esc(t.title)}</h3></div><p class="to-ev-meta">${meta.map(m => `<span>${m}</span>`).join(' · ')}</p>`
     + progress + faces + leader + podium + joined
-    + `<div class="to-event-actions"><a class="to-ev-btn ${main}" href="${href}">${label}</a>${pencil || trash ? `<div class="to-event-tools">${pencil}${trash}</div>` : ''}</div></div></article>`;
+    + `<div class="to-event-actions${!ended ? ' has-share' : ''}"><a class="to-ev-btn ${main}" href="${href}">${label}</a>${pencil || trash ? `<div class="to-event-tools">${pencil}${trash}</div>` : ''}${!ended ? `<button class="to-ev-share" type="button" aria-label="Compartir torneo" title="Compartir">${svg('<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.7 7.6-4.4m-7.6 7 7.6 4.4"/>')}</button>` : ''}</div></div></article>`;
 }
 // Círculo de un inscrito: su foto de perfil si la tiene; si no (o si no carga), la inicial de su nombre.
 function face(f) {
