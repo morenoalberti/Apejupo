@@ -26,7 +26,8 @@
 .to-confirm-dialog .btn.danger { background: #dc2626; border-color: #dc2626; color: #fff; }
 /* Lista de torneos: tarjetas con relieve, franja de color por estado y barra de plazas */
 .to-main { min-height: calc(100vh - 64px); background: radial-gradient(900px 420px at 100% 0, #3b82f612, transparent 70%), radial-gradient(700px 380px at 0 100%, #db9f380f, transparent 70%); }
-#to-lobby { position: relative; padding: 26px; border: 1px solid var(--line); border-radius: 22px; background: linear-gradient(180deg, color-mix(in srgb, var(--card) 70%, transparent), color-mix(in srgb, var(--card) 35%, transparent)); box-shadow: 0 18px 50px -28px #0f1b2d66; }
+.to-lobby-panel { position: relative; padding: 26px; border: 1px solid var(--line); border-radius: 22px; background: linear-gradient(180deg, color-mix(in srgb, var(--card) 70%, transparent), color-mix(in srgb, var(--card) 35%, transparent)); box-shadow: 0 18px 50px -28px #0f1b2d66; }
+#to-finished { margin-top: 24px; }
 /* Tarjetas de torneo siempre del mismo tamaño: 330 px de ancho (caben más por fila si la página es más ancha,
    pero no se estiran) y todas de la misma altura. En el móvil ocupan todo el ancho, una por fila. */
 .to-events { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 330px)); grid-auto-rows: 1fr; justify-content: start; align-items: stretch; gap: 14px; }
@@ -131,7 +132,6 @@
 .to-phase { margin: 0; font-size: .9rem; font-weight: 600; }
 .to-panel { padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); margin: 0 0 18px; }
 .to-note { border-left: 3px solid var(--to-accent); padding: 10px 14px; background: #db9f3812; font-size: .9rem; }
-.to-admin-note:not([hidden]) { display: flex; justify-content: flex-end; margin: 0 0 12px; }
 .to-delete-ended { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 6px 12px; border: 1px solid color-mix(in srgb, #e5484d 55%, var(--line)); border-radius: 9px; background: color-mix(in srgb, #e5484d 12%, var(--card)); color: #ff6b6f; font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; }
 .to-delete-ended:hover:not(:disabled) { background: color-mix(in srgb, #e5484d 24%, var(--card)); border-color: #e5484d; }
 .to-delete-ended:disabled { opacity: .55; cursor: default; }
@@ -473,7 +473,7 @@ body.to-presencial-room .to-presencial { margin-top: 0; }
   .to-hero-mark svg { width: 44px; height: 44px; }
   .to-hero p:last-child { font-size: .9rem; }
   .to-room-layout { grid-template-columns: 1fr; }
-  #to-lobby { padding: 16px; border-radius: 16px; }
+  .to-lobby-panel { padding: 16px; border-radius: 16px; }
   .to-join { align-items: stretch; flex-direction: column; gap: 14px; padding: 18px; }
   .to-countdown strong { font-size: 1.6rem; }
   .to-plinth { height: 70px; }
@@ -767,7 +767,7 @@ body.to-focus #to-standings-panel th { position: sticky; top: 0; background: var
   .to-hero p:last-child { margin-top: 8px; font-size: .9rem; line-height: 1.5; }
   .to-kicker { margin-bottom: 6px; font-size: .65rem; }
   .to-content { padding-top: 16px; }
-  #to-lobby { padding: 14px; }
+  .to-lobby-panel { padding: 14px; }
   #to-lobby > .to-section-head > .to-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; gap: 8px; }
   #to-lobby > .to-section-head > .to-actions button { min-height: 44px; padding: 8px 10px; font-size: .85rem; }
   .to-empty { padding: 26px 14px; }

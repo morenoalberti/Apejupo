@@ -197,7 +197,7 @@ const icons = {
   play: svg('<path d="M7 4v16l13-8z"/>'),
   crown: svg('<path d="M3 7l4 5 5-7 5 7 4-5-2 12H5z"/>')
 };
-const emptyLobby = `<div class="to-empty"><div class="to-empty-art" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M32 5v10M27 10h10M22 27c0-6 4-11 10-11s10 5 10 11c0 5-3 8-4 12H26c-1-4-4-7-4-12zM24 39h16l3 9H21zM17 48h30v7H17z"/></svg></div><strong>El próximo torneo puede ser el nuestro</strong><p>Todavía no hay torneos. Cuando la organización abra uno, aparecerá aquí.</p><button class="btn to-icon-btn" type="button" data-create><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Crear torneo</span></button></div>`;
+const emptyLobby = `<div class="to-empty"><div class="to-empty-art" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M32 5v10M27 10h10M22 27c0-6 4-11 10-11s10 5 10 11c0 5-3 8-4 12H26c-1-4-4-7-4-12zM24 39h16l3 9H21zM17 48h30v7H17z"/></svg></div><strong>El próximo torneo puede ser el nuestro</strong><p>No hay torneos por comenzar o en juego. Cuando la organización abra uno, aparecerá aquí.</p><button class="btn to-icon-btn" type="button" data-create><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Crear torneo</span></button></div>`;
 // Modalidad del torneo, siempre a la vista: en la tarjeta del lobby y en la cabecera de la sala.
 const modeBadge = t => t.challenge ? '' : presencial(t)
   ? `<span class="to-mode-badge presencial" title="Se juega en los tableros del club">${svg('<path d="M12 21s-7-6.1-7-11.5A7 7 0 0 1 19 9.5C19 14.9 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>')}Presencial</span>`
@@ -280,6 +280,7 @@ function rhythm(t) {
 }
 async function loadLobby() {
   if (!API) {
+    $('to-finished').hidden = true;
     $('to-events').innerHTML = '<div class="to-empty"><strong>Estamos preparando los próximos torneos</strong>Las inscripciones estarán disponibles aquí cuando abramos esta sección.</div>';
     $('to-create-open').disabled = true; $('to-refresh').disabled = true; return;
   }
@@ -301,15 +302,19 @@ async function loadLobby() {
       return Number(endedA) - Number(endedB) || dateA - dateB || 0;
     });
     tournamentAdmin = admin;
+    const finished = tournaments.filter(t => ['finished', 'cancelled'].includes(t.status));
+    const active = tournaments.filter(t => !['finished', 'cancelled'].includes(t.status));
     // Solo el administrador: borrar de una vez los torneos ya finalizados (o cancelados) de la lista.
-    $('to-delete-ended').hidden = !admin || !tournaments.some(t => ['finished', 'cancelled'].includes(t.status));
-    $('to-admin-note').hidden = $('to-delete-ended').hidden;
+    $('to-delete-ended').hidden = !admin || !finished.length;
     setKeyMode(keyRequired !== false);
     lobby = new Map(tournaments.map(t => [t.id, t]));
-    $('to-events').innerHTML = tournaments.length ? tournaments.map(eventCard).join('') : emptyLobby;
+    $('to-events').innerHTML = active.length ? active.map(eventCard).join('') : emptyLobby;
+    $('to-finished-events').innerHTML = finished.map(eventCard).join('');
+    $('to-finished').hidden = !finished.length;
     fitFaces(); fidePhotos();
     message('');
   } catch {
+    $('to-finished').hidden = true;
     $('to-events').innerHTML = '<div class="to-empty"><strong>No podemos consultar los torneos ahora</strong>Vuelve a pulsar Actualizar en unos momentos.</div>';
   } finally { $('to-refresh').disabled = false; }
 }
@@ -2141,7 +2146,7 @@ for (const selector of ['.to-play-column', '.to-room-bar', '.site-header', '#to-
 
 $('to-name').value = read('apejupoTorneoNombre');
 if (roomId) {
-  $('to-lobby').hidden = true; $('to-room').hidden = boardsMode; $('to-boards-page').hidden = !boardsMode;
+  $('to-lobby').hidden = true; $('to-finished').hidden = true; $('to-room').hidden = boardsMode; $('to-boards-page').hidden = !boardsMode;
   document.body.classList.toggle('to-boards-mode', boardsMode);
   if (!/^[a-f0-9]{24}$/.test(roomId)) message('El enlace del torneo no es válido.', true);
   else if (!API) { message('Los torneos todavía no están disponibles.'); setConnection('No disponible'); }
@@ -2261,7 +2266,7 @@ $('to-delete-ended').addEventListener('click', async () => {
   await loadLobby(); failed = ended.filter(t => lobby.has(t.id)).length;
   message(failed ? `No se ${failed === 1 ? 'pudo borrar 1 torneo' : `pudieron borrar ${failed} torneos`}. Vuelve a intentarlo.` : '', !!failed);
 });
-$('to-events').addEventListener('click', async event => {
+for (const listId of ['to-events', 'to-finished-events']) $(listId).addEventListener('click', async event => {
   if (event.target.closest('[data-create]')) { $('to-create-open').click(); return; }
   const pencil = event.target.closest('[data-edit]');
   if (pencil) { try { await openEdit(pencil.dataset.edit); } catch (error) { message(error.message, true); } return; }

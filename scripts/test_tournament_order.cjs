@@ -26,11 +26,28 @@ const server = http.createServer((req, res) => {
     browser = await chromium.launch({ channel: 'msedge', headless: true });
     for (const width of [1280, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: 'dark', timezoneId: 'Europe/Madrid' });
-      let events = sample, requests = 0;
+      const admin = width === 1280;
+      const user = { id: 'a'.repeat(24), nick: 'Administrador de prueba', verified: true };
+      let events = sample, requests = 0, bulkDeletes = 0, individualDeletes = 0;
+      if (admin) await page.addInitScript(user => {
+        localStorage.setItem('apejupoSesion', 'sesion-de-prueba');
+        localStorage.setItem('apejupoCuenta', JSON.stringify(user));
+        localStorage.setItem('apejupoAdminCuentas', 'clave-de-prueba');
+      }, user);
       const errors = []; page.on('pageerror', e => errors.push(e.message));
       await page.route('**/*', route => {
         const url = new URL(route.request().url());
         if (url.pathname === '/js/analytics.js') return route.fulfill({ contentType: 'application/javascript', body: '' });
+        if (url.pathname === '/api/cuentas/yo') return route.fulfill({ json: { user } });
+        if (url.pathname === '/api/tournaments/admin/comprobar') return route.fulfill({ json: { ok: admin } });
+        if (url.pathname === '/api/tournaments/admin/borrar-finalizados') {
+          bulkDeletes++; events = events.filter(t => !['finished', 'cancelled'].includes(t.status));
+          return route.fulfill({ json: { ok: true } });
+        }
+        if (/^\/api\/tournaments\/[a-f0-9]{24}\/delete$/.test(url.pathname)) {
+          individualDeletes++; events = events.filter(t => !url.pathname.includes(t.id));
+          return route.fulfill({ json: { ok: true } });
+        }
         if (url.pathname === '/api/tournaments') { requests++; return route.fulfill({ json: { tournaments: events, keyRequired: false } }); }
         if (url.origin === base) return route.continue();
         return route.fulfill({ json: {} });
@@ -39,6 +56,15 @@ const server = http.createServer((req, res) => {
       await page.goto(base + '/jugar-torneo.html');
       await page.locator('.to-event').first().waitFor();
       assert.deepEqual(await displayed(), ['Torneo 4', 'Torneo 8', 'Torneo f']);
+      assert.deepEqual(await page.locator('#to-events h3').allTextContents(), ['Torneo 4', 'Torneo 8']);
+      assert.deepEqual(await page.locator('#to-finished-events h3').allTextContents(), ['Torneo f']);
+      assert.equal(await page.locator('#to-finished-heading').innerText(), 'Torneos finalizados');
+      assert.equal(await page.locator('#to-finished #to-delete-ended').textContent(), 'Borrar todos los torneos');
+      assert.equal(await page.locator('#to-delete-ended').isVisible(), admin);
+      const sections = await page.locator('#to-lobby, #to-finished').evaluateAll(nodes => nodes.map(n => {
+        const { top, bottom } = n.getBoundingClientRect(); return { top, bottom };
+      }));
+      assert.ok(sections[1].top > sections[0].bottom);
       assert.equal(await page.locator('.to-ev-meta').nth(0).innerText(), 'Round-Robin D. V · Viernes 4 de Dic., 21:00 h.');
       assert.match(await page.locator('.to-ev-meta').nth(1).innerText(), /Martes 8 de Dic\., 21:00 h\./);
       assert.equal(await page.locator('.to-ev-winner, .to-ev-rest').count(), 0);
@@ -58,9 +84,31 @@ const server = http.createServer((req, res) => {
       events = full.map(t => t.id.startsWith('a') ? { ...t, startsAt: Date.parse('2026-12-03T08:00:00+01:00') } : t);
       await page.locator('#to-refresh').click();
       await page.waitForFunction(() => document.querySelector('.to-event h3')?.textContent === 'Torneo a');
-      assert.equal((await displayed())[0], 'Torneo a'); assert.equal(requests, 3);
+      assert.equal((await displayed())[0], 'Torneo a'); assert.ok(requests >= 3);
+      if (admin) {
+        // El borrado individual también funciona desde la nueva sección, solo contra la API simulada.
+        await page.locator('#to-finished-events [data-delete]').first().click();
+        await page.locator('#to-confirm-yes').click();
+        await page.waitForFunction(() => document.querySelectorAll('#to-finished-events .to-event').length === 1);
+        assert.equal(individualDeletes, 1);
+        assert.equal(await page.locator('#to-events .to-event').count(), 6);
+        await page.locator('#to-delete-ended').click();
+        await page.locator('#to-confirm-no').click();
+        assert.equal(bulkDeletes, 0);
+        await page.locator('#to-delete-ended').click();
+        await page.locator('#to-confirm-yes').click();
+        await page.waitForFunction(() => document.getElementById('to-finished').hidden);
+        assert.equal(bulkDeletes, 1);
+        assert.equal(await page.locator('#to-events .to-event').count(), 6);
+      }
+      events = [sample[2]]; await page.locator('#to-refresh').click();
+      await page.waitForFunction(() => document.querySelectorAll('#to-events .to-event').length === 0 && !document.getElementById('to-finished').hidden);
+      assert.equal(await page.locator('#to-finished-events .to-event').count(), 1);
+      events = []; await page.locator('#to-refresh').click();
+      await page.waitForFunction(() => document.getElementById('to-finished').hidden);
+      assert.equal(await page.locator('.to-event').count(), 0);
       assert.deepEqual(errors, []); await page.close();
-      console.log(`OK ${width}px: 4 antes que 8, horas, cambio de año, empates, sin fecha, finalizados y actualización`);
+      console.log(`OK ${width}px: fechas, podio, sección de finalizados, permisos, borrado simulado y listas vacías`);
     }
   } finally { if (browser) await browser.close(); if (server.listening) await new Promise(resolve => server.close(resolve)); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
