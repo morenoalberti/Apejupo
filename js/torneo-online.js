@@ -5,7 +5,7 @@ import { searchPlayers, findExact, warmUp, birthYears, reportRatings } from './t
 import { createPrizePanel } from './torneo-premios.js?v=20261119-condiciones';
 import { createTrfPanel } from './torneo-trf.js?v=20261119-trf4';
 import { createFederationPicker } from './selector-federacion.js';
-import { openTournamentShare } from './torneo-compartir.js?v=20261203-cartel1';
+import { openTournamentShare } from './torneo-compartir.js?v=20261203-cartel2';
 
 const $ = id => document.getElementById(id);
 const trfPanel = createTrfPanel({ request: trfRequest, lookup: reportRatings });
@@ -2296,6 +2296,8 @@ function shareTournament(t) {
   const url = new URL('https://apejupo.com/jugar-torneo.html'); url.searchParams.set('id', t.id);
   return openTournamentShare({
     title: t.title, status: statuses[t.editable ? 'waiting' : t.status], url: url.href,
+    calendar: when ? { day: String(when.getDate()), month: new Intl.DateTimeFormat('es', { month: 'long' }).format(when).toLocaleUpperCase('es'), year: String(when.getFullYear()) } : null,
+    time: when ? new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' }).format(when) : '',
     weekday: when ? new Intl.DateTimeFormat('es', { weekday: 'long' }).format(when).toLocaleUpperCase('es') : 'INICIO DEL TORNEO',
     date: when ? new Intl.DateTimeFormat('es', { day: 'numeric', month: 'long', year: 'numeric' }).format(when)
       + ' · ' + new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' }).format(when) + ' h.' : 'A cargo del organizador',
