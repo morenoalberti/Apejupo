@@ -280,7 +280,17 @@ async function loadLobby() {
   }
   try {
     const [data, admin] = await Promise.all([request('/api/tournaments', { key: session() }).then(res => res.json()), checkTournamentAdmin()]);
-    const { tournaments, keyRequired } = data;
+    const { keyRequired } = data;
+    // Primero la fecha de juego más próxima; sin fecha después de los programados
+    // y torneos terminados al final. A igual fecha se conserva el orden recibido.
+    const tournaments = [...data.tournaments].sort((a, b) => {
+      const endedA = ['finished', 'cancelled'].includes(a.status);
+      const endedB = ['finished', 'cancelled'].includes(b.status);
+      const startA = Number(a.startsAt), startB = Number(b.startsAt);
+      const dateA = Number.isFinite(startA) && startA > 0 ? startA : Infinity;
+      const dateB = Number.isFinite(startB) && startB > 0 ? startB : Infinity;
+      return Number(endedA) - Number(endedB) || dateA - dateB || 0;
+    });
     tournamentAdmin = admin;
     // Solo el administrador: borrar de una vez los torneos ya finalizados (o cancelados) de la lista.
     $('to-delete-ended').hidden = !admin || !tournaments.some(t => ['finished', 'cancelled'].includes(t.status));

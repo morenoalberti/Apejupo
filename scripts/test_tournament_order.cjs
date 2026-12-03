@@ -1,0 +1,54 @@
+// Orden del listado en la página real con respuestas simuladas; no toca producción.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+const { createRequire } = require('node:module');
+const root = path.resolve(__dirname, '..');
+const { chromium } = createRequire(path.join(root, 'worker/tournaments/package.json'))('playwright-core');
+const event = (id, when, status = 'waiting') => ({ id: id.repeat(24), title: 'Torneo ' + id, startsAt: when ? Date.parse(when) : null, status, mode: 'online', format: 'double-closed', minutes: 3, increment: 2, rounds: 2, round: 0, capacity: 32, count: 1, listed: 1, faces: [], top: [], createdAt: Date.now() });
+const sample = [event('8', '2026-12-08T21:00:00+01:00'), event('4', '2026-12-04T21:00:00+01:00'), event('f', '2026-12-01T21:00:00+01:00', 'finished')];
+const full = [event('a', '2027-01-01T00:00:00+01:00'), event('b', null), event('c', '2026-12-04T21:00:00+01:00'), event('d', '2026-12-04T09:00:00+01:00'), event('e', '2026-12-04T09:00:00+01:00'), event('f', '2026-12-01T12:00:00+01:00', 'finished'), event('7', '2026-12-02T12:00:00+01:00', 'cancelled'), { ...event('9', null), startsAt: 0 }];
+const server = http.createServer((req, res) => {
+  const file = path.resolve(root, '.' + new URL(req.url, 'http://localhost').pathname);
+  if (!file.startsWith(root + path.sep)) return res.writeHead(403).end();
+  fs.readFile(file, (error, body) => {
+    res.writeHead(error ? 404 : 200, { 'Content-Type': { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream' }); res.end(error ? '' : body);
+  });
+});
+(async () => {
+  let browser;
+  try {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const base = 'http://127.0.0.1:' + server.address().port;
+    browser = await chromium.launch({ channel: 'msedge', headless: true });
+    for (const width of [1280, 390]) {
+      const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: 'dark' });
+      let events = sample, requests = 0;
+      const errors = []; page.on('pageerror', e => errors.push(e.message));
+      await page.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (url.pathname === '/js/analytics.js') return route.fulfill({ contentType: 'application/javascript', body: '' });
+        if (url.pathname === '/api/tournaments') { requests++; return route.fulfill({ json: { tournaments: events, keyRequired: false } }); }
+        if (url.origin === base) return route.continue();
+        return route.fulfill({ json: {} });
+      });
+      const displayed = () => page.locator('.to-event h3').allTextContents();
+      await page.goto(base + '/jugar-torneo.html');
+      await page.locator('.to-event').first().waitFor();
+      assert.deepEqual(await displayed(), ['Torneo 4', 'Torneo 8', 'Torneo f']);
+      fs.mkdirSync(path.join(root, 'build/torneos-orden-qa'), { recursive: true });
+      await page.screenshot({ path: path.join(root, `build/torneos-orden-qa/listado-${width}.png`), fullPage: true });
+      events = full; await page.locator('#to-refresh').click();
+      await page.waitForFunction(() => document.querySelectorAll('.to-event').length === 8);
+      assert.deepEqual(await displayed(), ['Torneo d', 'Torneo e', 'Torneo c', 'Torneo a', 'Torneo b', 'Torneo 9', 'Torneo f', 'Torneo 7']);
+      // Editar la fecha y actualizar debe volver a ordenar el listado.
+      events = full.map(t => t.id.startsWith('a') ? { ...t, startsAt: Date.parse('2026-12-03T08:00:00+01:00') } : t);
+      await page.locator('#to-refresh').click();
+      await page.waitForFunction(() => document.querySelector('.to-event h3')?.textContent === 'Torneo a');
+      assert.equal((await displayed())[0], 'Torneo a'); assert.equal(requests, 3);
+      assert.deepEqual(errors, []); await page.close();
+      console.log(`OK ${width}px: 4 antes que 8, horas, cambio de año, empates, sin fecha, finalizados y actualización`);
+    }
+  } finally { if (browser) await browser.close(); if (server.listening) await new Promise(resolve => server.close(resolve)); }
+})().catch(error => { console.error(error); process.exitCode = 1; });
