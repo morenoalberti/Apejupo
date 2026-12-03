@@ -37,7 +37,7 @@ const server = http.createServer((req, res) => {
       await page.goto(base + '/jugar-torneo.html');
       await page.locator('.to-event').first().waitFor();
       assert.deepEqual(await displayed(), ['Torneo 4', 'Torneo 8', 'Torneo f']);
-      assert.match(await page.locator('.to-ev-meta').nth(0).innerText(), /Viernes 4 de Dic\., 21:00 h\./);
+      assert.equal(await page.locator('.to-ev-meta').nth(0).innerText(), 'Round-Robin D. V · Viernes 4 de Dic., 21:00 h.');
       assert.match(await page.locator('.to-ev-meta').nth(1).innerText(), /Martes 8 de Dic\., 21:00 h\./);
       fs.mkdirSync(path.join(root, 'build/torneos-orden-qa'), { recursive: true });
       await page.screenshot({ path: path.join(root, `build/torneos-orden-qa/listado-${width}.png`), fullPage: true });

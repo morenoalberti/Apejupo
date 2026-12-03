@@ -137,10 +137,10 @@ function standingsView(t) {
   const short = initial ? 'Participantes' : t.status === 'finished' ? 'Clasif. final' : arena(t) ? 'Clasif. provisional' : `Clasif. prov. ronda ${t.round}`;
   return { initial, rows, title, short };
 }
-// Tipo de torneo para las tarjetas: «Sistema suizo · 5 rondas», «Round-Robin doble vuelta», «Arena de 1 h»…
+// Tipo de torneo para las tarjetas: «Sistema suizo · 5 rondas», «Round-Robin D. V», «Arena de 1 h»…
 function systemLabel(t) {
   if (t.challenge || arena(t)) return formatLabel(t);
-  if (t.format === 'double-closed') return 'Round-Robin doble vuelta';
+  if (t.format === 'double-closed') return 'Round-Robin D. V';
   if (closed(t)) return 'Round-Robin' + (t.rounds ? ` · ${t.rounds} rondas` : ' (todos contra todos)');
   return `Sistema suizo · ${t.rounds} ${t.rounds === 1 ? 'ronda' : 'rondas'}`;
 }
