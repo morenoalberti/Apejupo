@@ -1,7 +1,7 @@
 // Cartel PNG generado en el navegador; la vista previa y el portapapeles usan la misma imagen.
 const FONT = '"Segoe UI", Arial, sans-serif';
 const COLORS = { text: '#edf3fc', muted: '#aebed4', gold: '#f2c568', line: '#2d4463' };
-let dialog, image, copy, status, download, link, activeBlob, activeUrl, generation = 0;
+let dialog, image, copy, status, download, activeBlob, activeUrl, generation = 0;
 
 function rounded(ctx, x, y, width, height, radius, fill, stroke) {
   ctx.beginPath(); ctx.roundRect(x, y, width, height, radius);
@@ -105,8 +105,7 @@ async function poster(info) {
     if (i === 4) gridY += 46;
     rows.push({ cells: row, y: gridY, height, index: i }); gridY += height + gap;
   }
-  const urlLines = wrap(ctx, info.url, inner, 23);
-  const footerY = gridY + 14, height = footerY + 252 + urlLines.length * 30;
+  const footerY = gridY + 14, height = footerY + 225;
   canvas.width = width; canvas.height = height;
   const background = ctx.createLinearGradient(0, 0, width, height);
   background.addColorStop(0, '#172e4b'); background.addColorStop(.4, '#10223a'); background.addColorStop(1, '#07111f');
@@ -182,7 +181,6 @@ async function poster(info) {
   icon(ctx, 'trophy', pad + 25, footerY + 52, 40, '#1b293c');
   text(ctx, 'Inscríbete en apejupo.com', pad + 90, footerY + 52, 35, '#18263a', 700);
   text(ctx, 'APEJUPO CHESS CLUB  ·  NOS VEMOS EN EL TABLERO', pad, footerY + 143, 20, COLORS.gold, 600);
-  urlLines.forEach((line, i) => text(ctx, line, pad, footerY + 181 + i * 30, 23, COLORS.muted));
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('No se pudo crear la imagen.')), 'image/png'));
 }
 function release() {
@@ -193,10 +191,10 @@ function ensureDialog() {
   if (dialog) return;
   dialog = document.createElement('dialog'); dialog.id = 'to-share-dialog'; dialog.className = 'to-dialog to-share-dialog';
   dialog.setAttribute('aria-labelledby', 'to-share-title');
-  dialog.innerHTML = '<div class="to-section-head"><h2 id="to-share-title">Compartir torneo</h2><button class="btn-ghost" type="button" aria-label="Cerrar">×</button></div><div class="to-share-preview"><img id="to-share-image" hidden></div><a id="to-share-link" class="to-share-link" target="_blank" rel="noopener"></a><p id="to-share-status" role="status" aria-live="polite"></p><div class="to-actions"><a id="to-share-download" class="btn-ghost" download="torneo-semanal-apejupo.png" hidden>Descargar imagen</a><button id="to-share-copy" class="btn" type="button" disabled>Copiar</button></div>';
+  dialog.innerHTML = '<div class="to-section-head"><h2 id="to-share-title">Compartir torneo</h2><button class="btn-ghost" type="button" aria-label="Cerrar">×</button></div><div class="to-share-preview"><img id="to-share-image" hidden></div><p id="to-share-status" role="status" aria-live="polite"></p><div class="to-actions"><a id="to-share-download" class="btn-ghost" download="torneo-semanal-apejupo.png" hidden>Descargar imagen</a><button id="to-share-copy" class="btn" type="button" disabled>Copiar</button></div>';
   document.body.append(dialog);
   image = dialog.querySelector('#to-share-image'); copy = dialog.querySelector('#to-share-copy');
-  status = dialog.querySelector('#to-share-status'); download = dialog.querySelector('#to-share-download'); link = dialog.querySelector('#to-share-link');
+  status = dialog.querySelector('#to-share-status'); download = dialog.querySelector('#to-share-download');
   dialog.querySelector('[aria-label="Cerrar"]').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => { generation++; release(); });
   copy.addEventListener('click', async () => {
@@ -204,6 +202,7 @@ function ensureDialog() {
     const version = generation; copy.disabled = true;
     try {
       if (!navigator.clipboard?.write || !window.ClipboardItem) throw new Error('Portapapeles no disponible');
+      // Solo el PNG del cartel: nunca HTML de la ventana, texto ni enlaces en el portapapeles.
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': activeBlob })]);
       if (version !== generation) return;
       status.textContent = 'Imagen copiada. Ya puedes pegarla en WhatsApp.'; copy.textContent = 'Copiado';
@@ -218,7 +217,6 @@ export async function openTournamentShare(info) {
   ensureDialog(); const version = ++generation;
   release(); image.hidden = true; copy.disabled = true; copy.textContent = 'Copiar'; download.hidden = true;
   status.textContent = 'Creando imagen…'; dialog.setAttribute('aria-busy', 'true');
-  link.href = info.url; link.textContent = info.url;
   if (!dialog.open) dialog.showModal();
   try {
     const blob = await poster(info);

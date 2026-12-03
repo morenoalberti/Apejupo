@@ -43,7 +43,7 @@ const server = http.createServer((req, res) => {
       const image = page.locator('#to-share-image');
       const alt = await image.getAttribute('alt');
       for (const value of ['Torneo semanal Apejupo', 'Abierto de Apejupo I', 'VIERNES', '4 de diciembre de 2026', '21:00', '3 min + 2 s/jugada', '1 inscrito / 32 plazas', 'Round-Robin', 'Sonneborn-Berger']) assert.ok(alt.includes(value), value);
-      assert.equal(await page.locator('#to-share-link').getAttribute('href'), 'https://apejupo.com/jugar-torneo.html?id=' + 'a'.repeat(24));
+      assert.equal(await page.locator('#to-share-link, #to-share-dialog a[href^="https:"]').count(), 0);
       const blobBytes = await image.evaluate(async img => [...new Uint8Array(await (await fetch(img.src)).arrayBuffer())]);
       if (width === 1280) fs.writeFileSync(path.join(output, 'cartel.png'), Buffer.from(blobBytes));
       await page.screenshot({ path: path.join(output, `dialogo-${width}.png`) });
@@ -61,9 +61,10 @@ const server = http.createServer((req, res) => {
           const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
           return { width: canvas.width, height: canvas.height, hash: [...new Uint8Array(await crypto.subtle.digest('SHA-256', pixels))].join(',') };
         };
-        return { preview: await fingerprint(preview), copied: await fingerprint(copied) };
+        return { preview: await fingerprint(preview), copied: await fingerprint(copied), types: items.map(item => [...item.types]) };
       });
       assert.deepEqual(sameImage.preview, sameImage.copied);
+      assert.deepEqual(sameImage.types, [['image/png']]);
       assert.equal(sameImage.preview.width, 1080);
       await page.keyboard.press('Escape');
       await page.locator('.to-ev-share').nth(1).click();
