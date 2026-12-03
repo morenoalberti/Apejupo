@@ -234,7 +234,7 @@ function eventCard(t) {
   const main = t.joined && !ended ? 'gold' : waiting ? 'blue' : 'ghost';
   // Presencial emparejado sin resultados: se muestra «por empezar», también en el color.
   return `<article class="to-event ${t.editable ? 'waiting' : t.status}${t.joined && !ended ? ' joined' : ''}"><div class="to-ev-strip">${strip}${t.locked ? `<span class="to-ev-lock" title="Inscripción con clave">${icons.lock}</span>` : ''}</div>`
-    + `<div class="to-ev-body"><h3 translate="no" title="${esc(t.title)}">${esc(t.title)}</h3><p class="to-ev-meta">${meta.map(m => `<span>${m}</span>`).join(' · ')}</p>`
+    + `<div class="to-ev-body"><div class="to-ev-title">${icons.format}<h3 translate="no" title="${esc(t.title)}">${esc(t.title)}</h3></div><p class="to-ev-meta">${meta.map(m => `<span>${m}</span>`).join(' · ')}</p>`
     + progress + faces + leader + podium + joined
     + `<div class="to-event-actions"><a class="to-ev-btn ${main}" href="${href}">${label}</a>${pencil || trash ? `<div class="to-event-tools">${pencil}${trash}</div>` : ''}</div></div></article>`;
 }
