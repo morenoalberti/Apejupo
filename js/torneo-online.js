@@ -226,8 +226,9 @@ function eventCard(t) {
   const faces = waiting && t.faces?.length ? `<div class="to-ev-faces" data-total="${count}">${t.faces.map(face).join('')}<em hidden></em></div>` : '';
   const who = p => `<b translate="no">${esc(p.name)}</b>`;
   const leader = live && top[0] ? `<p class="to-ev-leader"><span>Líder:</span> ${who(top[0])} · ${top[0].points}</p>` : '';
-  const podium = t.status === 'finished' && top[0] ? `<p class="to-ev-winner">${icons.crown}<span>Ganó</span> ${who(top[0])} · ${top[0].points}</p>`
-    + (top.length > 1 ? `<p class="to-ev-rest">${top.slice(1).map((p, i) => `<span class="to-ev-medal m${i + 2}">${i + 2}</span><span translate="no">${esc(p.name)}</span>`).join('')}</p>` : '') : '';
+  const podium = t.status === 'finished' && top[0] ? `<ol class="to-ev-podium" aria-label="Podio del torneo">${top.slice(0, 3).map((p, i) =>
+    `<li class="to-podium-place place-${i + 1}"><div class="to-podium-player">${i === 0 ? icons.crown : ''}<b translate="no" title="${esc(p.name)}">${esc(p.name)}</b><span>${esc(p.points ?? 0)} pts</span></div><div class="to-podium-step"><strong>${i + 1}<small>.º</small></strong></div></li>`
+  ).join('')}</ol>` : '';
   const joined = t.joined && !ended ? '<span class="to-ev-joined">Estás inscrito</span>' : '';
   const label = t.joined && live ? 'Ir a mi partida' : t.joined && waiting ? 'Ir al torneo' : waiting ? 'Entrar e inscribirme'
     : live ? 'Ver clasificación' : t.status === 'finished' ? 'Ver partidas' : 'Ver torneo';

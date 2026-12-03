@@ -8,6 +8,8 @@ const root = path.resolve(__dirname, '..');
 const { chromium } = createRequire(path.join(root, 'worker/tournaments/package.json'))('playwright-core');
 const event = (id, when, status = 'waiting') => ({ id: id.repeat(24), title: 'Torneo ' + id, startsAt: when ? Date.parse(when) : null, status, mode: 'online', format: 'double-closed', minutes: 3, increment: 2, rounds: 2, round: 0, capacity: 32, count: 1, listed: 1, faces: [], top: [], createdAt: Date.now() });
 const sample = [event('8', '2026-12-08T21:00:00+01:00'), event('4', '2026-12-04T21:00:00+01:00'), event('f', '2026-12-01T21:00:00+01:00', 'finished')];
+sample[2].top = [{ name: 'Manolo_marquez', points: 5.5 }, { name: 'morenoalberti', points: 4 }, { name: 'ACasado', points: 2.5 }];
+sample[2].count = sample[2].listed = 4;
 const full = [event('a', '2027-01-01T00:00:00+01:00'), event('b', null), event('c', '2026-12-04T21:00:00+01:00'), event('d', '2026-12-04T09:00:00+01:00'), event('e', '2026-12-04T09:00:00+01:00'), event('f', '2026-12-01T12:00:00+01:00', 'finished'), event('7', '2026-12-02T12:00:00+01:00', 'cancelled'), { ...event('9', null), startsAt: 0 }];
 const server = http.createServer((req, res) => {
   const file = path.resolve(root, '.' + new URL(req.url, 'http://localhost').pathname);
@@ -39,6 +41,14 @@ const server = http.createServer((req, res) => {
       assert.deepEqual(await displayed(), ['Torneo 4', 'Torneo 8', 'Torneo f']);
       assert.equal(await page.locator('.to-ev-meta').nth(0).innerText(), 'Round-Robin D. V · Viernes 4 de Dic., 21:00 h.');
       assert.match(await page.locator('.to-ev-meta').nth(1).innerText(), /Martes 8 de Dic\., 21:00 h\./);
+      assert.equal(await page.locator('.to-ev-winner, .to-ev-rest').count(), 0);
+      assert.deepEqual(await page.locator('.to-podium-player b').allTextContents(), sample[2].top.map(p => p.name));
+      const steps = await page.locator('.to-podium-step').evaluateAll(nodes => nodes.map(node => {
+        const { x, y, bottom } = node.getBoundingClientRect(); return { x, y, bottom };
+      }));
+      assert.ok(steps[1].x < steps[0].x && steps[0].x < steps[2].x);
+      assert.ok(steps[0].y < steps[1].y && steps[1].y < steps[2].y);
+      assert.ok(steps.every(step => step.bottom === steps[0].bottom));
       fs.mkdirSync(path.join(root, 'build/torneos-orden-qa'), { recursive: true });
       await page.screenshot({ path: path.join(root, `build/torneos-orden-qa/listado-${width}.png`), fullPage: true });
       events = full; await page.locator('#to-refresh').click();
