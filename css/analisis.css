@@ -1,5 +1,4 @@
-/* Tablero de análisis: tablero grande a la izquierda con la barra de evaluación al lado; a la derecha el
-   motor, sus líneas y las jugadas; navegación debajo; FEN y PGN bajo el tablero (como en Lichess). */
+/* Tablero y módulo de análisis debajo a la izquierda; jugadas y navegación a la derecha. */
 .an-page { width: min(1320px, 100%); margin: 0 auto; padding: 22px 24px 48px; }
 .an { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 22px; align-items: start; }
 .an-left { min-width: 0; }
@@ -52,6 +51,8 @@
 .an-switch input:checked + span::after { transform: translateX(18px); }
 .an-switch input:focus-visible + span { outline: 3px solid var(--blue); outline-offset: 2px; }
 .an-lines { border-bottom: 1px solid var(--line); }
+.an-engine { width: calc(var(--an-size) + 26px); max-width: 100%; margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); overflow: hidden; }
+.an-engine .an-lines { border-bottom: 0; }
 .an-off .an-lines { display: none; }
 .an-line { display: flex; gap: 10px; width: 100%; padding: 6px 12px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font: .86rem/1.4 system-ui, sans-serif; text-align: left; cursor: pointer; }
 .an-line:last-child { border-bottom: 0; }
@@ -238,6 +239,7 @@ body:not(.an-editing) .an-page .an-opening[hidden] { display: block !important; 
 .an-note { align-self: center; font-size: .78rem; padding: 1px 6px; border-radius: 4px; color: var(--muted); background: #ffffff0a; }
 .an-note.blunder { color: #f08f8f; } .an-note.mistake { color: #f0b545; } .an-note.dubious { color: #8ccbee; }
 @media (max-width: 900px) { .an-game { order: 3; width: auto; max-width: none; margin-left: 0; } .an-opening { order: 2; width: auto; max-width: none; margin-left: 20px; } }
+@media (max-width: 900px) { .an-engine { order: 3; width: 100%; max-width: none; margin: 0; } }
 /* «Analizar partida» pegado al tablero por abajo y alineado con su borde derecho */
 .an-game { margin-top: 6px; align-items: flex-end; }
 .an-game .an-progress, .an-game .an-summary { align-self: stretch; }
@@ -266,7 +268,7 @@ body:not(.an-editing) .an-page .an-opening[hidden] { display: block !important; 
 .an-sq.an-sel, .an-sq.dk.an-sel { background: rgba(20, 85, 30, .5); }
 .an-sq.an-chk, .an-sq.dk.an-chk { background: radial-gradient(circle, #ff0000 0%, #e70000aa 30%, transparent 75%); }
 
-/* Partidas de un torneo (?torneo=…): combo arriba de la tarjeta del motor, con bandera, título y resultado
+/* Partidas de un torneo (?torneo=…): combo arriba de la tarjeta de jugadas, con bandera, título y resultado
    como el de Torneos Live. */
 .an-games { flex: none; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .an-panel:has(> .an-games:not([hidden])) { overflow: visible; } /* que la lista de partidas no se corte */
@@ -279,7 +281,7 @@ body:not(.an-editing) .an-page .an-opening[hidden] { display: block !important; 
 /* El ELO a la misma altura que el nombre (alineado por la línea de texto, no por el centro de la caja). */
 .an-pick .lv-pick-p:has(.an-pick-elo) { align-items: baseline; }
 .an-pick-round { padding: 8px 9px 3px; font-size: .74rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-/* En escritorio, el panel derecho (motor, mensajes y botones) empieza y acaba a la altura del tablero. */
+/* En escritorio, el panel derecho (jugadas, mensajes y botones) empieza y acaba a la altura del tablero. */
 @media (min-width: 901px) {
   .an-right { margin-top: var(--an-board-top, 0px); height: var(--an-board-h, 600px); }
   .an-right .an-panel { flex: 1 1 0; height: auto; min-height: 0; }
