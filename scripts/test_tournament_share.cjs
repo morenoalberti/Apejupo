@@ -46,6 +46,15 @@ const server = http.createServer((req, res) => {
       assert.equal(await page.locator('#to-share-link, #to-share-dialog a[href^="https:"]').count(), 0);
       const blobBytes = await image.evaluate(async img => [...new Uint8Array(await (await fetch(img.src)).arrayBuffer())]);
       if (width === 1280) fs.writeFileSync(path.join(output, 'cartel.png'), Buffer.from(blobBytes));
+      assert.match(await image.getAttribute('src'), /^data:image\/png;base64,/);
+      assert.equal(Buffer.from(blobBytes)[25], 2); // PNG RGB sin canal alfa.
+      assert.equal(await page.locator('#to-share-download').isVisible(), true);
+      const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#to-share-download').click()]);
+      const file = path.join(output, `descarga-${width}.png`); await download.saveAs(file);
+      const downloaded = fs.readFileSync(file);
+      assert.deepEqual(downloaded, Buffer.from(blobBytes));
+      assert.deepEqual([...downloaded.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+      assert.ok(downloaded.length > 10000);
       await page.screenshot({ path: path.join(output, `dialogo-${width}.png`) });
       await page.locator('#to-share-copy').click();
       await page.waitForFunction(() => document.getElementById('to-share-status').textContent.includes('Imagen copiada'));

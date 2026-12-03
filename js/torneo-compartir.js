@@ -94,7 +94,7 @@ function chessArt(ctx) {
 }
 async function poster(info) {
   const width = 1080, pad = 64, inner = width - pad * 2, gap = 18, cellWidth = (inner - gap) / 2;
-  const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+  const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false });
   const nameLines = wrap(ctx, info.title, inner - 28, 32, 600);
   const dateY = 562 + nameLines.length * 42, dateHeight = 218;
   let gridY = dateY + dateHeight + 68;
@@ -184,14 +184,19 @@ async function poster(info) {
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('No se pudo crear la imagen.')), 'image/png'));
 }
 function release() {
-  if (activeUrl) URL.revokeObjectURL(activeUrl);
-  activeUrl = null; activeBlob = null; image.removeAttribute('src');
+  activeUrl = null; activeBlob = null; image.removeAttribute('src'); download.removeAttribute('href');
+}
+function imageDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader(); reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('No se pudo preparar la imagen.')); reader.readAsDataURL(blob);
+  });
 }
 async function copyImage() {
   if (!activeBlob || copyingGeneration === generation) return;
   const version = generation, blob = activeBlob;
   copyingGeneration = version; copy.disabled = true; copy.textContent = 'Copiando…';
-  status.textContent = 'Copiando únicamente la imagen del cartel…'; download.hidden = true;
+  status.textContent = 'Copiando únicamente la imagen del cartel…';
   try {
     if (!navigator.clipboard?.write || !window.ClipboardItem) throw new Error('Portapapeles no disponible');
     // La primera escritura se hace dentro del clic o gesto de copiar, sin esperar a dibujar ni cargar nada.
@@ -235,10 +240,7 @@ function ensureDialog() {
     if (!dialog.open || !(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'c') return;
     event.preventDefault(); copyImage();
   }, true);
-  document.addEventListener('copy', event => {
-    if (!dialog.open) return;
-    event.preventDefault(); copyImage();
-  });
+  // La opción nativa «Copiar imagen» del menú contextual queda a cargo del navegador.
 }
 export async function openTournamentShare(info) {
   ensureDialog(); const version = ++generation;
@@ -248,12 +250,14 @@ export async function openTournamentShare(info) {
   try {
     const blob = await poster(info);
     if (version !== generation) return;
-    activeBlob = blob; activeUrl = URL.createObjectURL(blob);
+    const dataUrl = await imageDataUrl(blob);
+    if (version !== generation) return;
+    activeBlob = blob; activeUrl = dataUrl;
     image.alt = `Torneo semanal Apejupo. ${info.title}. ${info.weekday}. ${info.date}. ${info.fields.map(f => `${f.label}: ${f.value}`).join('. ')}.`;
     image.src = activeUrl; download.href = activeUrl; await image.decode();
     if (version !== generation) return;
-    image.hidden = false; copy.disabled = false;
-    status.textContent = 'Copiar guarda solo el cartel, sin esta ventana. Después, pégalo en WhatsApp.';
+    image.hidden = false; copy.disabled = false; download.hidden = false;
+    status.textContent = 'Solo se copia el cartel. Para adjuntarlo en WhatsApp para Windows, también puedes descargar la imagen.';
   } catch {
     if (version === generation) status.textContent = 'No se pudo crear la imagen. Cierra esta ventana y vuelve a intentarlo.';
   } finally { if (version === generation) dialog.removeAttribute('aria-busy'); }
