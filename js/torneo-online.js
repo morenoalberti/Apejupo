@@ -162,6 +162,25 @@ function cardDate(value) {
   const capital = text => text[0].toUpperCase() + text.slice(1);
   return `${capital(part('weekday'))} ${part('day')} de ${capital(part('month').replace(/\.$/, ''))}., ${part('hour')}:${part('minute')} h.`;
 }
+function finishedDate(t) {
+  const value = Number(t.startsAt || t.finishedAt);
+  if (t.status !== 'finished' || !Number.isFinite(value) || value <= 0) return '';
+  const text = new Intl.DateTimeFormat(document.documentElement.lang === 'en' ? 'en-GB' : 'es', { day: 'numeric', month: 'short', year: 'numeric' }).format(value);
+  return `<time class="to-ev-date" datetime="${new Date(value).toISOString()}" title="${esc(cardDate(value))}" aria-label="Fecha de juego: ${esc(text)}">${esc(text)}</time>`;
+}
+// Los torneos sin inicio programado guardan la fecha real de finalización en su sala.
+// Se recupera en segundo plano para que los próximos torneos aparezcan sin esperar.
+async function loadFinishedDates(tournaments) {
+  await Promise.all(tournaments.filter(t => t.status === 'finished' && !t.startsAt && !t.finishedAt).map(async t => {
+    try {
+      const detail = await (await request(`/api/tournaments/${t.id}`)).json();
+      if (lobby.get(t.id) !== t) return; // se ha actualizado o borrado la tarjeta mientras respondía la sala
+      t.finishedAt = detail.finishedAt;
+      const strip = document.querySelector(`#to-finished-events [data-tournament-id="${t.id}"] .to-ev-strip`);
+      if (strip && !strip.querySelector('.to-ev-date')) strip.insertAdjacentHTML('beforeend', finishedDate(t));
+    } catch { /* Si la sala no responde, no se inventa una fecha de juego. */ }
+  }));
+}
 function name(id) { return state?.standings.find(p => p.id === id)?.name || 'Jugador'; }
 // ELO del jugador (las cuentas; los invitados no tienen) y nombre con el ELO detrás, para los tableros.
 function eloOf(id) { return state?.standings.find(p => p.id === id)?.rating || null; }
@@ -234,7 +253,7 @@ function eventCard(t) {
     : live ? 'Ver clasificación' : t.status === 'finished' ? 'Ver partidas' : 'Ver torneo';
   const main = t.joined && !ended ? 'gold' : waiting ? 'blue' : 'ghost';
   // Presencial emparejado sin resultados: se muestra «por empezar», también en el color.
-  return `<article class="to-event ${t.editable ? 'waiting' : t.status}${t.joined && !ended ? ' joined' : ''}"><div class="to-ev-strip">${strip}${t.locked ? `<span class="to-ev-lock" title="Inscripción con clave">${icons.lock}</span>` : ''}</div>`
+  return `<article class="to-event ${t.editable ? 'waiting' : t.status}${t.joined && !ended ? ' joined' : ''}" data-tournament-id="${esc(t.id)}"><div class="to-ev-strip">${strip}${t.locked ? `<span class="to-ev-lock" title="Inscripción con clave">${icons.lock}</span>` : ''}${finishedDate(t)}</div>`
     + `<div class="to-ev-body"><div class="to-ev-title">${icons.format}<h3 translate="no" title="${esc(t.title)}">${esc(t.title)}</h3></div><p class="to-ev-meta">${meta.map(m => `<span>${m}</span>`).join(' · ')}</p>`
     + progress + faces + leader + podium + joined
     + `<div class="to-event-actions${!ended ? ' has-share' : ''}"><a class="to-ev-btn ${main}" href="${href}">${label}</a>${pencil || trash ? `<div class="to-event-tools">${pencil}${trash}</div>` : ''}${!ended ? `<button class="to-ev-share" type="button" aria-label="Compartir torneo" title="Compartir">${svg('<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.7 7.6-4.4m-7.6 7 7.6 4.4"/>')}</button>` : ''}</div></div></article>`;
@@ -311,6 +330,7 @@ async function loadLobby() {
     $('to-events').innerHTML = active.length ? active.map(eventCard).join('') : emptyLobby;
     $('to-finished-events').innerHTML = finished.map(eventCard).join('');
     $('to-finished').hidden = !finished.length;
+    loadFinishedDates(finished);
     fitFaces(); fidePhotos();
     message('');
   } catch {

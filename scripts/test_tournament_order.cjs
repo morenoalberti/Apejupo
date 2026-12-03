@@ -48,6 +48,7 @@ const server = http.createServer((req, res) => {
           individualDeletes++; events = events.filter(t => !url.pathname.includes(t.id));
           return route.fulfill({ json: { ok: true } });
         }
+        if (/^\/api\/tournaments\/[a-f0-9]{24}$/.test(url.pathname)) return route.fulfill({ json: { finishedAt: Date.parse('2026-12-02T00:30:00+01:00') } });
         if (url.pathname === '/api/tournaments') { requests++; return route.fulfill({ json: { tournaments: events, keyRequired: false } }); }
         if (url.origin === base) return route.continue();
         return route.fulfill({ json: {} });
@@ -58,6 +59,12 @@ const server = http.createServer((req, res) => {
       assert.deepEqual(await displayed(), ['Torneo 4', 'Torneo 8', 'Torneo f']);
       assert.deepEqual(await page.locator('#to-events h3').allTextContents(), ['Torneo 4', 'Torneo 8']);
       assert.deepEqual(await page.locator('#to-finished-events h3').allTextContents(), ['Torneo f']);
+      assert.equal(await page.locator('#to-finished-events .to-ev-date').innerText(), '1 dic 2026');
+      const dateAlignedRight = await page.locator('.to-ev-date').evaluate(date => {
+        const distance = date.parentElement.getBoundingClientRect().right - date.getBoundingClientRect().right;
+        return distance >= 0 && distance <= 11;
+      });
+      assert.ok(dateAlignedRight);
       assert.equal(await page.locator('#to-finished-heading').innerText(), 'Torneos finalizados');
       assert.equal(await page.locator('#to-finished #to-delete-ended').textContent(), 'Borrar todos los torneos');
       assert.equal(await page.locator('#to-delete-ended').isVisible(), admin);
@@ -101,9 +108,10 @@ const server = http.createServer((req, res) => {
         assert.equal(bulkDeletes, 1);
         assert.equal(await page.locator('#to-events .to-event').count(), 6);
       }
-      events = [sample[2]]; await page.locator('#to-refresh').click();
+      events = [{ ...sample[2], startsAt: null }]; await page.locator('#to-refresh').click();
       await page.waitForFunction(() => document.querySelectorAll('#to-events .to-event').length === 0 && !document.getElementById('to-finished').hidden);
       assert.equal(await page.locator('#to-finished-events .to-event').count(), 1);
+      await page.waitForFunction(() => document.querySelector('#to-finished-events .to-ev-date')?.textContent === '2 dic 2026');
       events = []; await page.locator('#to-refresh').click();
       await page.waitForFunction(() => document.getElementById('to-finished').hidden);
       assert.equal(await page.locator('.to-event').count(), 0);
