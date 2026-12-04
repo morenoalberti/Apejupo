@@ -240,18 +240,25 @@ test('resultados: permisos, corrección y borrado de la ronda actual, clasificac
 });
 
 test('Round-Robin doble vuelta: un mini-match de dos partidas por emparejamiento y ronda', () => {
-  for (const count of [2, 3, 4, 5, 8]) {
+  for (const count of [2, 3, 4, 5, 7, 8, 9, 16]) {
     const t = tournament(count, { format: 'double-closed' });
     act(t, null, true, { type: 'start' }, NOW);
     const leg = count % 2 ? count : count - 1;
     assert.equal(t.rounds, leg, 'una ronda por emparejamiento');
     assert.throws(() => act(t, null, true, { type: 'presencial-result', game: t.games.find(g => !g.bye).id, result: '1-0' }, NOW), /válido/);
     while (t.status !== 'finished') {
+      const current = t.games.filter(g => g.round === t.round), tables = current.filter(g => !g.bye), rests = current.filter(g => g.rest);
+      assert.equal(tables.length, Math.floor(count / 2));
+      assert.equal(rests.length, count % 2, 'un único descanso por ronda si hay impares');
+      const participants = [...tables.flatMap(g => [g.white, g.black]), ...rests.map(g => g.white)];
+      assert.equal(participants.length, count);
+      assert.equal(new Set(participants).size, count);
       for (const g of t.games.filter(g => !g.bye && !g.result)) act(t, null, true, { type: 'presencial-result', game: g.id, result: '1-1' }, NOW);
       if (t.status === 'between') act(t, null, true, { type: 'presencial-next' }, NOW);
     }
     const games = t.games.filter(g => !g.bye);
     assert.equal(games.length, count * (count - 1) / 2, 'cada pareja se enfrenta una vez (dos partidas)');
+    assert.equal(new Set(games.map(g => [g.white, g.black].sort().join(':'))).size, games.length, 'sin parejas repetidas ni rivales omitidos');
     for (const p of t.players) {
       assert.equal(standings(t).find(x => x.id === p.id).points, count - 1); // 1-1 en cada mini-match
       assert.equal(t.games.filter(g => g.bye && g.white === p.id).length, count % 2 ? 1 : 0);

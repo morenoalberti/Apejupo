@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
-import { createTournament, editTournament, pairArena, selectedGame, joinTournament, startTournament, act, advance, standings, snapshot, sharedSnapshot, personalPart, moveMessage, canPossiblyMate, nextAlarm, exportPgn, BREAK_MS } from '../src/core.js';
+import { createTournament, editTournament, pairArena, selectedGame, joinTournament, startTournament, act, advance, standings, snapshot, sharedSnapshot, personalPart, moveMessage, canPossiblyMate, nextAlarm, exportPgn, BREAK_MS, RETENTION_MS } from '../src/core.js';
 
 const NOW = 1800000000000;
 function tournament(count = 2, options = {}) {
@@ -28,6 +28,30 @@ test('validación de torneos, inscripción, capacidad, duplicados e identidad', 
   joinTournament(t, '<Jugador> 2\u202e', 'secret-2');
   assert.equal(t.players[1].name, 'Jugador 2');
   assert.throws(() => joinTournament(t, 'Tercero', 'secret-3'), /completo/);
+});
+
+test('se puede programar y aplazar sin límite de antelación y sin caducar antes del inicio', () => {
+  for (const mode of ['online', 'presencial']) {
+    const formats = mode === 'online' ? ['arena', 'swiss', 'closed', 'double-closed'] : ['swiss', 'closed', 'double-closed'];
+    for (const format of formats) for (const days of [14, 18, 60, 365]) {
+      const startsAt = NOW + days * 86400000;
+      const t = tournament(0, { mode, format, duration: 60, startsAt });
+      assert.equal(t.startsAt, startsAt);
+      assert.equal(t.expiresAt, startsAt + RETENTION_MS);
+      assert.equal(nextAlarm(t, NOW), mode === 'online' ? startsAt : t.expiresAt);
+      const later = startsAt + 90 * 86400000;
+      editTournament(t, { ...t, startsAt: later }, NOW);
+      assert.equal(t.startsAt, later);
+      assert.equal(t.expiresAt, later + RETENTION_MS);
+      assert.equal(nextAlarm(t, NOW), mode === 'online' ? later : t.expiresAt);
+    }
+    assert.equal(tournament(0, { mode }).expiresAt, NOW + RETENTION_MS);
+    assert.throws(() => tournament(0, { mode, startsAt: 'fecha inválida' }), /fecha/);
+    assert.throws(() => tournament(0, { mode, startsAt: Infinity }), /fecha/);
+    assert.throws(() => tournament(0, { mode, startsAt: NOW - 2 * 86400000 }), /fecha/);
+  }
+  assert.throws(() => tournament(0, { startsAt: NOW + 30000 }), /minuto/);
+  assert.equal(tournament(0, { mode: 'presencial', startsAt: NOW - 3600000 }).startsAt, NOW - 3600000);
 });
 
 test('los ritmos largos se pueden crear, editar e iniciar con el reloj correcto', () => {
@@ -507,11 +531,17 @@ test('suizo de 128 jugadores durante 7 rondas: 64 tableros y sin rivales repetid
 });
 
 test('doble vuelta online: cada pareja juega dos partidas seguidas, una con cada color', () => {
-  for (const n of [2, 4, 5, 6]) {
+  for (const n of [2, 3, 4, 5, 6, 7, 9, 16]) {
     const t = tournament(n, { format: 'double-closed', capacity: 20 }); startTournament(t, NOW); let now = NOW;
     assert.equal(t.rounds, n % 2 ? n : n - 1);
     for (let round = 1; round <= t.rounds; round++) {
       const first = t.games.filter(g => g.round === round && !g.bye);
+      assert.equal(first.length, Math.floor(n / 2));
+      const rests = t.games.filter(g => g.round === round && g.rest);
+      assert.equal(rests.length, n % 2, 'un único descanso por ronda si hay impares');
+      const participants = [...first.flatMap(g => [g.white, g.black]), ...rests.map(g => g.white)];
+      assert.equal(participants.length, n);
+      assert.equal(new Set(participants).size, n, 'cada jugador juega o descansa una vez por ronda');
       // La primera mesa que acaba empieza la revancha al instante, aunque las demás sigan jugando.
       for (const [i, g] of first.entries()) {
         act(t, g.white, false, { type: 'resign', game: g.id }, ++now);
@@ -519,17 +549,28 @@ test('doble vuelta online: cada pareja juega dos partidas seguidas, una con cada
         assert.ok(r, 'falta la revancha');
         assert.deepEqual([r.white, r.black, r.round, r.result], [g.black, g.white, round, null]);
         assert.equal(r.lastAt, now);
+        assert.equal(r.whiteMs, t.minutes * 60000);
+        assert.equal(r.blackMs, t.minutes * 60000);
+        assert.equal(selectedGame(t, g.white, null).id, r.id);
+        assert.equal(selectedGame(t, g.black, null).id, r.id);
         assert.equal(t.status, 'playing');
         // Las primeras que faltan más las revanchas ya empezadas: siempre una partida en juego por pareja.
         assert.equal(t.games.filter(x => x.round === round && !x.result).length, first.length);
       }
       for (const g of t.games.filter(g => g.round === round && g.rematch)) act(t, g.white, false, { type: 'resign', game: g.id }, ++now);
+      assert.equal(t.games.filter(g => g.round === round && !g.bye).length, first.length * 2);
+      for (const rest of rests) {
+        assert.ok(!t.games.some(g => g.rematch === rest.id), 'el descanso no genera una segunda partida');
+        assert.equal(selectedGame(t, rest.white, null), null);
+      }
       if (round < t.rounds) { assert.equal(t.status, 'between'); now += BREAK_MS; advance(t, now); }
     }
     assert.equal(t.status, 'finished');
     const real = t.games.filter(g => !g.bye);
     assert.equal(real.length, n * (n - 1));
+    assert.equal(new Set(real.map(g => `${g.white}:${g.black}`)).size, real.length, 'cada pareja juega exactamente una vez con cada color');
     for (const p of t.players) {
+      assert.equal(t.games.filter(g => g.rest && g.white === p.id).length, n % 2, 'cada jugador descansa exactamente una ronda si hay impares');
       assert.equal(real.filter(g => g.white === p.id).length, n - 1);
       assert.equal(real.filter(g => g.black === p.id).length, n - 1);
     }

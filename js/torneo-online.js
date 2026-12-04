@@ -845,7 +845,7 @@ function renderPresencial() {
   const flag = p => p.fed && window.U?.flag ? window.U.flag(p.fed) : '';
   const cellName = (p, won) => `<td class="to-pt-name${won ? ' won' : ''}">${flag(p)}<span class="to-pt-inline">${tit(p)}</span><span class="to-pt-full">${esc(p.name)}</span><span class="to-pt-short">${esc(shortName(p.name))}</span></td>`;
   // Doble vuelta presencial: cada mesa es un mini-match de dos partidas (2-0, 0-2, 1,5-0,5, 0,5-1,5, 1-1), sin incomparecencias.
-  // En la online cada partida es una ronda (la pareja repite en la siguiente con los colores cambiados).
+  // En la online la revancha empieza en la misma ronda con los colores cambiados.
   const games2 = t.mode === 'presencial' && t.format === 'double-closed', perTable = games2 ? 2 : 1;
   const options = games2 ? [['2-0', '2-0'], ['0-2', '0-2'], ['1.5-0.5', '1,5-0,5'], ['0.5-1.5', '0,5-1,5'], ['1-1', '1-1']]
     : [['1-0', '1-0'], ['1/2-1/2', '½-½'], ['0-1', '0-1'], ['+-', '+-'], ['-+', '-+']];
@@ -903,7 +903,7 @@ function renderMatches() {
   // Arena: solo las partidas en juego, de la más reciente a la más antigua; al terminar, desaparecen de la lista.
   const list = arena(state) ? [...state.games].reverse().filter(g => !g.result && !g.bye && g.fen) : state.games.filter(g => g.round === viewedRound);
   $('to-matches').innerHTML = list.map(g => g.bye
-    ? `<div class="to-match bye"><span>${nameEloHtml(g.white)}</span><strong>Descanso · +1</strong></div>`
+    ? `<div class="to-match bye"><span>${nameEloHtml(g.white)}</span><strong>${g.rest ? 'Descanso · 0 puntos' : /retirad/i.test(g.reason || '') ? 'Rival retirado · +1' : 'Descanso · +1'}</strong></div>`
     : !g.result && g.fen
       ? `<button type="button" data-watch="${g.id}" class="to-live ${g.id === state.game?.id ? 'selected' : ''} ${g.white === state.me || g.black === state.me ? 'mine' : ''}" aria-label="Ver ${esc(name(g.white))} contra ${esc(name(g.black))}, en juego"><span class="to-live-name">${g.berserkB ? '<b class="to-bz" title="Berserk">⚡</b>' : ''}${nameEloHtml(g.black)}</span>${miniBoard(g)}<span class="to-live-name">${g.berserkW ? '<b class="to-bz" title="Berserk">⚡</b>' : ''}${nameEloHtml(g.white)}</span></button>`
       : `<button type="button" data-watch="${g.id}" class="to-match ${g.id === state.game?.id ? 'selected' : ''} ${g.white === state.me || g.black === state.me ? 'mine' : ''}"><span>♔ ${nameEloHtml(g.white)}${g.berserkW ? ' ⚡' : ''}</span><strong>${g.result ? esc(g.result.replace('1/2-1/2', '½–½')) : 'en juego'}</strong><span>${g.berserkB ? '⚡ ' : ''}${nameEloHtml(g.black)} ♚</span></button>`).join('') || `<p class="muted">${arena(state) && state.status === 'playing' ? 'Ahora mismo no hay partidas en juego.' : arena(state) && state.status === 'finished' ? 'El torneo ha terminado.' : 'Los tableros aparecerán al comenzar la primera ronda.'}</p>`;

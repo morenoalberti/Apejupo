@@ -101,11 +101,11 @@ export function createTournament(input, id, hostHash, now = Date.now()) {
   requireThat(SCORING[scoring], 'Elige una puntuación válida.');
   requireThat(!(scoring === '3' && format === 'double-closed'), 'En el Round-Robin a doble vuelta la puntuación puede ser 1/½/0 o 2/1/0.');
   let startsAt = input.startsAt ? Number(input.startsAt) : null;
-  if (mode === 'presencial') requireThat(startsAt === null || (Number.isFinite(startsAt) && startsAt > now - 86400000 && startsAt < now + 14 * 86400000), 'Elige una fecha desde hoy y dentro de los próximos 14 días.');
-  else requireThat(startsAt === null || (Number.isFinite(startsAt) && startsAt > now + 60000 && startsAt < now + 14 * 86400000), 'La fecha de inicio debe estar entre un minuto y 14 días en el futuro.');
+  if (mode === 'presencial') requireThat(startsAt === null || (Number.isFinite(startsAt) && startsAt > now - 86400000), 'Elige una fecha desde hoy.');
+  else requireThat(startsAt === null || (Number.isFinite(startsAt) && startsAt > now + 60000), 'La fecha de inicio debe ser al menos un minuto en el futuro.');
   const trfReport = mode === 'presencial' && input.trfDetails !== undefined ? readTrfDetails(input.trfDetails) : null;
   return { id, title, hostHash, mode, format, duration, endsAt: null, minutes, increment, rounds, capacity, startsAt, createdAt: now,
-    expiresAt: now + RETENTION_MS, status: 'waiting', round: 0, nextRoundAt: null,
+    expiresAt: Math.max(now, startsAt || now) + RETENTION_MS, status: 'waiting', round: 0, nextRoundAt: null,
     players: [], games: [], revision: 0, finishedAt: null, notice: '', joinKey, tiebreaks: cleanTiebreaks(format, input.tiebreaks), scoring,
     ...(trfReport ? { trfReport } : {}) };
 }
@@ -129,6 +129,8 @@ export function editTournament(t, input, now = Date.now()) {
   // Sin «tiebreaks» en la petición se conservan los que había (si siguen valiendo para el formato).
   if (input.tiebreaks === undefined) n.tiebreaks = cleanTiebreaks(n.format, t.tiebreaks);
   if (input.scoring === undefined && n.format !== 'arena' && !(t.scoring === '3' && n.format === 'double-closed')) n.scoring = scoringOf(t);
+  // Al aplazarlo, la sala debe seguir disponible hasta después de la nueva fecha.
+  if (n.startsAt !== t.startsAt) t.expiresAt = Math.max(t.expiresAt, n.expiresAt);
   for (const k of ['title', 'mode', 'format', 'duration', 'minutes', 'increment', 'rounds', 'capacity', 'startsAt', 'joinKey', 'tiebreaks', 'scoring']) t[k] = n[k];
   if (trfDetails && Object.keys(trfDetails).some(key => trfDetails[key] !== previousTrf[key])) {
     t.trfReport = { ...t.trfReport, ...trfDetails };

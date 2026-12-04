@@ -39,7 +39,17 @@ export class TournamentDirectory extends DurableObject {
     return this.ctx.blockConcurrencyWhile(async () => {
       try {
         const url = new URL(request.url), now = Date.now();
-        let events = (await this.ctx.storage.get('events') || []).filter(e => now - e.createdAt < RETENTION_MS);
+        const storedEvents = await this.ctx.storage.get('events') || [];
+        // Un torneo programado puede crearse meses antes o aplazarse: manda la caducidad de la sala.
+        const keep = await Promise.all(storedEvents.map(async e => {
+          if (now - e.createdAt < RETENTION_MS) return true;
+          try {
+            const r = await this.env.TOURNAMENTS.getByName(e.id).fetch('https://room/summary');
+            return r.status !== 404 && r.status !== 410;
+          } catch { return true; }
+        }));
+        let events = storedEvents.filter((e, i) => keep[i]);
+        if (events.length !== storedEvents.length) await this.ctx.storage.put('events', events);
         if (request.method === 'GET') {
           const accountId = request.headers.get('X-Account-Id');
           const results = await Promise.all(events.map(async e => {

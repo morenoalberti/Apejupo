@@ -28,7 +28,7 @@ Crear un torneo pide la sesión de una cuenta con el correo confirmado. El torne
 
 ## Funciones
 
-- Listado público. Como en Lichess, organiza cualquier cuenta con el correo confirmado (como mucho 5 torneos cada 24 horas por cuenta); inicio manual o programado.
+- Listado público. Como en Lichess, organiza cualquier cuenta con el correo confirmado (como mucho 5 torneos cada 24 horas por cuenta); inicio manual o programado, sin límite de antelación.
 - Entre 2 y 128 jugadores; inscripción por nombre o alias, sin cuentas ni correo. La identidad es una credencial aleatoria de 256 bits guardada en el navegador; el servidor solo conserva su SHA-256.
 - Sistema suizo de club, entre 1 y 9 rondas, ajustado a los inscritos. Aproxima puntuaciones y colores, busca emparejamientos sin repeticiones y reparte descansos. Si las retiradas obligan a repetir un enfrentamiento, lo comunica. No es un emparejador homologado FIDE.
 - Ritmos 1, 2, 3, 5, 10, 15, 20, 30, 60 y 90 minutos; incrementos de 0, 2, 3, 5 y 10 segundos. Arena de 3 minutos a 2 horas.
@@ -79,12 +79,12 @@ La «última actividad» se apunta al crear la cuenta, al entrar y al abrir la w
 
 ## Arquitectura y consumo
 
-- `TournamentDirectory`: registro de hasta 30 torneos creados en los últimos 30 días y limitación de intentos fallidos de organización (8 cada 15 minutos por huella IP).
+- `TournamentDirectory`: registro de torneos vigentes, incluidos los programados con más de 30 días de antelación; el máximo se configura con `TORNEOS_MAX_MES` (200 por defecto).
 - `TournamentRoom`: un Durable Object SQLite por torneo; estado y alarma guardados juntos. Hasta 160 conexiones por sala entre participantes, espectadores y pestañas.
 - WebSockets con hibernación y respuesta automática a ping/pong. El navegador dibuja los relojes a partir del estado autoritativo; no envía actualizaciones por segundo.
 - Las acciones de una sala se serializan. El número de jugada impide que un reenvío duplique movimientos. No se acepta el reloj, el resultado ni el rol que declare el cliente.
 - Tokens por WebSocket en el primer mensaje, nunca en la URL. Orígenes permitidos explícitos, peticiones de hasta 4 KB y mensajes de hasta 2 KB. Límite de 24 acciones por conexión cada 5 segundos.
-- Las partidas terminadas caducan a los 30 días; el directorio solo lista torneos creados en los últimos 30 días. Los torneos en espera también caducan. No se guardan IP sin procesar en el estado de las salas.
+- Las partidas terminadas caducan a los 30 días. Los torneos en espera caducan 30 días después de su fecha programada (o de su creación si son de inicio manual); aplazarlos amplía ese plazo. El directorio conserva los torneos antiguos mientras su sala siga disponible. No se guardan IP sin procesar en el estado de las salas.
 
 El límite de 128 jugadores (y 400 conexiones por torneo, entre jugadores, espectadores y pestañas de tableros) sale de una prueba de carga local con suizos de 32 a 512 jugadores. Como en Lichess, una jugada normal viaja sola (unos 1,1 KB) a todas las conexiones; el estado completo solo se manda al cambiar algo de fondo (resultados, emparejamientos, inscripciones), se agrupa en un envío cada 300 ms como mucho y su parte común se calcula una sola vez. Con 128 jugadores y 32 espectadores, una jugada llega a todos en unos 50 ms y el cambio de ronda tarda menos de 1 s (más los 30 s de descanso). Con 256 cada jugada cuesta unos 25-30 ms de servidor, la mitad en guardar el torneo entero: para pasar de 128 habría que guardar cada partida por separado. Las pruebas locales no miden cuotas ni latencia de Cloudflare: antes de un torneo grande conviene revisar el consumo en la cuenta.
 
