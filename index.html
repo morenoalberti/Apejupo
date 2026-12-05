@@ -20,7 +20,7 @@
 <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
 <meta name="description" content="Club de ajedrez en Málaga: jugamos los miércoles a las 17:00 h en el Centro Ciudadano Parque Mediterráneo. Torneos, ajedrez online y entrenamiento.">
 <link rel="stylesheet" href="css/style.css?v=20261202-arrastre1">
-<link rel="stylesheet" href="css/reto-diario.css?v=20261205-estable1">
+<link rel="stylesheet" href="css/reto-diario.css?v=20261205-sinsolucion1">
 <script type="application/ld+json" id="datos-club">{"@context": "https://schema.org", "@type": "SportsClub", "name": "Apejupo Chess Club", "alternateName": "Apejupo", "description": "Grupo de amigos que juega al ajedrez todos los miércoles a las 17:00 h en Málaga y organiza sus propios torneos.", "url": "https://apejupo.com/", "logo": "https://apejupo.com/assets/og-apejupo.jpg", "image": "https://apejupo.com/assets/og-apejupo.jpg", "sport": "Ajedrez", "address": {"@type": "PostalAddress", "streetAddress": "Calle Francisco Jiménez Lomas, 11", "addressLocality": "Málaga", "postalCode": "29004", "addressRegion": "Andalucía", "addressCountry": "ES"}, "location": {"@type": "Place", "name": "Centro Ciudadano Parque Mediterráneo", "address": {"@type": "PostalAddress", "streetAddress": "Calle Francisco Jiménez Lomas, 11", "addressLocality": "Málaga", "postalCode": "29004", "addressCountry": "ES"}}, "hasMap": "https://maps.app.goo.gl/yKii3MrJB7TaUyds5", "openingHoursSpecification": [{"@type": "OpeningHoursSpecification", "dayOfWeek": "https://schema.org/Wednesday", "opens": "17:00"}], "isAccessibleForFree": true}</script>
 <script defer src="js/analytics.js?v=20261120-cloudflare1"></script>
 <link rel="stylesheet" href="css/cuenta.css?v=20261117-admin1">
@@ -72,10 +72,8 @@
         <div class="rd-feedback"><p id="rd-status" role="status" aria-live="polite">Preparando el tablero…</p><div id="rd-progress" class="rd-progress" aria-label="Progreso del reto"></div></div>
         <div class="rd-actions">
           <button id="rd-hint" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-1 1-1 2-1 2H9s0-1-1-2Z"/></svg><span>Pista</span></button>
-          <button id="rd-solution" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span>Ver solución</span></button>
           <button id="rd-share" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m9 10.5 6-4m-6 7 6 4"/></svg><span>Compartir reto</span></button>
         </div>
-        <div id="rd-line" class="rd-line" hidden><strong>La solución, paso a paso</strong><ol id="rd-moves"></ol></div>
         <div id="rd-result" class="rd-result" hidden><span class="rd-result-mark" aria-hidden="true">✓</span><div><strong>¡Reto resuelto!</strong><p id="rd-result-detail"></p></div></div>
         <form id="rd-publish" class="rd-publish" hidden><label for="rd-public-name">Pon tu nombre entre quienes lo han resuelto</label><div><input id="rd-public-name" name="name" minlength="2" maxlength="28" required autocomplete="nickname" placeholder="Tu nombre"><button type="submit">Publicar nombre</button></div><p>Visible para todos hasta el próximo reto.</p><p id="rd-publish-status" role="status" aria-live="polite"></p></form>
         <p id="rd-published" class="rd-published" hidden>Tu nombre ya aparece entre quienes lo han resuelto hoy.</p>
@@ -130,7 +128,7 @@
 <script src="js/home.js?v=20261205-reto1"></script>
 <script src="js/torneo-config.js?v=20261122-conexion1"></script>
 <script type="module" src="js/cuenta.js?v=20261124-inscribete1"></script>
-<script type="module" src="js/reto-diario.js?v=20261205-reto1"></script>
+<script type="module" src="js/reto-diario.js?v=20261205-sinsolucion1"></script>
 
 </body>
 </html>

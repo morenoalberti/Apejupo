@@ -57,6 +57,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+new 
    await page.locator('#rd-result').waitFor({state:'visible'});const boardAfter=await page.locator('#rd-board').boundingBox();const frames=await page.evaluate(()=>{window.__trackingBoard=false;return window.__boardFrames;});assert.ok(frames.length>0);for(const sample of [...frames,boardAfter])for(const key of ['x','y','width','height'])assert.ok(Math.abs(sample[key]-boardBefore[key])<.5,`El tablero permanece fijo durante jugadas y resultado: ${key}`);assert.match(await page.locator('#rd-result-detail').textContent(),/con ayuda/);assert.equal(writes.length,0,'El invitado no intenta guardar sin sesión');
    await page.locator('#rd-publish').waitFor({state:'visible'});await page.locator('#rd-public-name').fill('Visitante de prueba');await page.locator('#rd-publish button').click();await page.locator('#rd-published').waitFor({state:'visible'});assert.deepEqual(await page.locator('#rd-solvers .rd-solver-name').allTextContents(),['Visitante de prueba']);assert.match(await page.locator('#rd-solvers time').textContent(),/^\d{2}:\d{2}:\d{2}$/);
    await page.locator('#rd-share').click();assert.match(await page.evaluate(()=>window.__copied),/reto=2026-12-10#reto-del-dia/);
+   await page.locator('#rd-replay').click();assert.equal(await page.locator('#rd-result').isVisible(),false);assert.equal(await page.locator('#rd-hint').isEnabled(),true);
    await page.reload();await page.locator('#rd-result').waitFor({state:'visible'});
    failSave=true;
    await page.evaluate(user=>{localStorage.setItem('apejupoSesion','local-session');localStorage.setItem('apejupoCuenta',JSON.stringify(user));dispatchEvent(new CustomEvent('apejupo:cuenta'));},user);
@@ -65,9 +66,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+new 
    assert.equal(writes.length,1);assert.deepEqual(writes[0].moves,p.s);assert.equal(writes[0].assisted,true);
    await page.evaluate(()=>{localStorage.removeItem('apejupoSesion');localStorage.removeItem('apejupoCuenta');dispatchEvent(new CustomEvent('apejupo:cuenta'));});
    assert.equal(await page.locator('#rd-result').isVisible(),false,'Salir de la cuenta no muestra su resultado como invitado');
-   await page.locator('#rd-solution').click();await page.waitForFunction(()=>document.querySelector('#rd-status').textContent.includes('Solución mostrada'));
-   assert.equal(await page.locator('#rd-result').isVisible(),false,'Ver la solución no cuenta como resuelto');
-   await page.locator('#rd-replay').click();assert.equal(await page.locator('#rd-line').isVisible(),false);
+   assert.equal(await page.locator('#rd-solution, #rd-line').count(),0,'El reto no ofrece mostrar la solución');
    const blackDay=Array.from({length:6},(_,i)=>'2026-12-'+String(i+5).padStart(2,'0')).find(day=>new Chess(dailyPuzzle(day).f).turn()==='b');
    assert.ok(blackDay);await open(blackDay);assert.equal(await page.locator('#rd-board button').first().getAttribute('data-square'),'h1');
    await page.evaluate(()=>{window.__dailyNow=Date.parse('2026-12-11T12:00:00Z');document.dispatchEvent(new Event('visibilitychange'));});
@@ -84,7 +83,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+new 
     await view.locator('#rd-card').screenshot({path:path.join(output,`${name}-tarjeta-${width}-${theme}.png`)});
     await c.close();
    }
-   console.log(`OK ${name}: arrastre, teclado, errores, pistas, solución, guardado, sesión, compartir, cambio de día y diseño responsive`);
+   console.log(`OK ${name}: arrastre, teclado, errores, pistas, repetición sin mostrar solución, guardado, sesión, compartir, cambio de día y diseño responsive`);
   }finally{await browser.close();}
  }
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>server.close());

@@ -5,7 +5,7 @@ import { availableDaily, dailyPuzzle, madridDay } from './reto-diario-core.js?v=
 const $=id=>document.getElementById(id),root=$('reto-del-dia'),board=$('rd-board');
 const names={k:'rey',q:'dama',r:'torre',b:'alfil',n:'caballo',p:'peón'},images=new Map();
 let day,puzzle,chess,side,step=0,selected=null,cursor=null,last=[],hint=[],hintLevel=0,timer=null,drag=null;
-let locked=false,solved=false,revealing=false,replaying=false,assisted=false,mistakes=0,played=[],record={},generation=0,identity='',syncing=false,savedFor='';
+let locked=false,solved=false,replaying=false,assisted=false,mistakes=0,played=[],record={},generation=0,identity='',syncing=false,savedFor='';
 const english=()=>document.documentElement.lang==='en';
 const API=(window.APEJUPO_TORNEOS_API||'').replace(/\/$/,'');
 let author='',listRequest=0;
@@ -47,11 +47,11 @@ function renderBoard(){
     if(b.dataset.piece!==key){b.querySelector('canvas')?.remove();b.dataset.piece=key;if(key){const canvas=document.createElement('canvas');canvas.setAttribute('aria-hidden','true');b.append(canvas);paint(canvas,key);}}
   });
   board.setAttribute('aria-busy','false');
-  $('rd-turn').textContent=solved?'Completado':revealing?'Solución':locked?'Juega el rival':'Tu turno';
+  $('rd-turn').textContent=solved?'Completado':locked?'Juega el rival':'Tu turno';
   const done=solved?Math.ceil(puzzle.s.length/2):Math.ceil(step/2);
   $('rd-progress').innerHTML=Array.from({length:Math.ceil(puzzle.s.length/2)},(_,i)=>`<i class="${i<done?'done':''}" aria-hidden="true"></i>`).join('');
   $('rd-progress').setAttribute('aria-label',`${done} de ${Math.ceil(puzzle.s.length/2)} jugadas completadas`);
-  $('rd-hint').disabled=locked||solved||revealing;$('rd-solution').disabled=locked||solved||revealing;
+  $('rd-hint').disabled=locked||solved;
 }
 function accountUI(message){
   const user=currentUser(),saved=!!user&&savedFor===user.id;
@@ -98,7 +98,7 @@ async function syncAccount(force=false){
     if(token!==generation||day!==requestDay||currentUser()?.id!==user.id)return;
     if(result.result?.puzzleId===puzzle.i){
       savedFor=user.id;persist({owner:user.id,saved:true,solved:true,assisted:result.result.assisted,solvedAt:result.result.solvedAt});
-      if(!solved&&!replaying&&!revealing){solved=true;locked=true;$('rd-result').hidden=false;$('rd-replay').hidden=false;$('rd-result-detail').textContent=result.result.assisted?'Completado con ayuda.':'Completado sin ayuda.';status('Ya has resuelto este reto. ¡Mañana te espera otro!', 'success');renderBoard();}
+      if(!solved&&!replaying){solved=true;locked=true;$('rd-result').hidden=false;$('rd-replay').hidden=false;$('rd-result-detail').textContent=result.result.assisted?'Completado con ayuda.':'Completado sin ayuda.';status('Ya has resuelto este reto. ¡Mañana te espera otro!', 'success');renderBoard();}
     }
     accountUI(savedFor===user.id?`Resultado guardado en tu cuenta. Retos guardados: ${result.total}.`:undefined);
   }catch{
@@ -113,7 +113,7 @@ function finish(){
   status('¡Bien jugado! Has encontrado la solución.', 'success');renderBoard();accountUI();syncAccount(true);
 }
 function tryMove(from,to){
-  if(locked||solved||revealing||from===to)return false;
+  if(locked||solved||from===to)return false;
   const legal=chess.moves({square:from,verbose:true}).find(m=>m.to===to);if(!legal)return false;
   const move={from,to,...(legal.promotion?{promotion:'q'}:{})};
   const actual=from+to+(move.promotion||'');chess.move(move);
@@ -132,16 +132,16 @@ function tryMove(from,to){
   return true;
 }
 function choose(square){
-  if(!square||locked||solved||revealing)return;
+  if(!square||locked||solved)return;
   cursor=square;
   if(selected&&tryMove(selected,square))return;
   selected=chess.get(square)?.color===side?(selected===square?null:square):null;hint=[];renderBoard();
 }
 function reset(replay=false){
   clearTimeout(timer);drag?.ghost?.remove();drag=null;
-  chess=new Chess(puzzle.f);side=chess.turn();step=0;selected=null;hint=[];hintLevel=0;last=[puzzle.l.slice(0,2),puzzle.l.slice(2,4)];played=[];locked=false;solved=false;revealing=false;replaying=replay;
+  chess=new Chess(puzzle.f);side=chess.turn();step=0;selected=null;hint=[];hintLevel=0;last=[puzzle.l.slice(0,2),puzzle.l.slice(2,4)];played=[];locked=false;solved=false;replaying=replay;
   assisted=!!record.assisted;mistakes=record.mistakes||0;
-  $('rd-line').hidden=true;$('rd-result').hidden=true;$('rd-replay').hidden=true;$('rd-copy').hidden=true;
+  $('rd-result').hidden=true;$('rd-replay').hidden=true;$('rd-copy').hidden=true;
   $('rd-side').textContent=side==='w'?'Juegan blancas':'Juegan negras';
   $('rd-share').disabled=false;status('Encuentra la mejor jugada para empezar.');renderBoard();accountUI();
 }
@@ -162,20 +162,9 @@ function dateLabel(){
   $('rd-date').textContent=new Intl.DateTimeFormat(english()?'en-GB':'es-ES',{day:'numeric',month:'long',...(day.slice(0,4)!==madridDay().slice(0,4)?{year:'numeric'}:{}),timeZone:'Europe/Madrid'}).format(new Date(day+'T12:00:00Z'));
 }
 $('rd-hint').addEventListener('click',()=>{
-  if(locked||solved||revealing)return;assisted=true;persist();hintLevel++;
+  if(locked||solved)return;assisted=true;persist();hintLevel++;
   const move=puzzle.s[step],from=move.slice(0,2),to=move.slice(2,4);hint=hintLevel===1?[from]:[from,to];
   status(hintLevel===1?`Fíjate en la pieza de ${from}.`:`Prueba la jugada ${from}–${to}.`);renderBoard();
-});
-$('rd-solution').addEventListener('click',()=>{
-  clearTimeout(timer);assisted=true;persist();revealing=true;locked=true;selected=null;hint=[];chess=new Chess(puzzle.f);step=0;last=[];
-  const preview=new Chess(puzzle.f),figure={K:'♔',Q:'♕',R:'♖',B:'♗',N:'♘'};
-  $('rd-moves').replaceChildren();puzzle.s.forEach((u,i)=>{
-    const m=preview.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]}),li=document.createElement('li'),who=document.createElement('small'),notation=document.createElement('b');
-    who.textContent=i%2?'Rival':'Tú';notation.translate=false;notation.textContent=m.san.replace(/[KQRBN]/g,p=>figure[p]);li.append(who,notation);$('rd-moves').append(li);
-  });
-  $('rd-line').hidden=false;$('rd-replay').hidden=false;status('Observa la solución, paso a paso.');renderBoard();
-  const show=()=>{const u=puzzle.s[step];if(!u){status('Solución mostrada. Vuelve a jugar para practicar.');return;}chess.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});step++;last=[u.slice(0,2),u.slice(2,4)];renderBoard();timer=setTimeout(show,650);};
-  timer=setTimeout(show,400);
 });
 $('rd-replay').addEventListener('click',()=>reset(true));
 $('rd-save').addEventListener('click',()=>currentUser()?syncAccount(true):openAuth('entrar'));
@@ -196,7 +185,7 @@ $('rd-share').addEventListener('click',async()=>{
   catch(error){if(error.name==='AbortError')return;$('rd-copy').hidden=false;$('rd-link').value=url;$('rd-link').focus();$('rd-link').select();status('Copia este enlace para compartir el reto.');}
 });
 board.addEventListener('pointerdown',event=>{
-  if(event.button!==0||locked||solved||revealing||event.isPrimary===false)return;
+  if(event.button!==0||locked||solved||event.isPrimary===false)return;
   const button=event.target.closest('[data-square]');if(!button)return;
   drag={from:button.dataset.square,x:event.clientX,y:event.clientY,id:event.pointerId,active:false,ghost:null};board.setPointerCapture(event.pointerId);
 });
