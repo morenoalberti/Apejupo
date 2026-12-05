@@ -3,6 +3,8 @@ import { Chess } from 'chess.js';
 import { GameError, requireThat } from './core.js';
 import { registeredPlayerNicks, clubRanking } from './player-directory.js';
 import { ELO_START, eloAfter } from './elo.js';
+import { validateDailyResult } from './daily-puzzle.js';
+import { availableDaily, dailyPuzzle, madridDay } from '../../../js/reto-diario-core.js';
 const GAMES_PAGE = 50;
 
 // Cuentas al estilo Lichess: nick + contraseña; el correo confirma la cuenta y sirve para recuperarla.
@@ -85,6 +87,8 @@ export class AccountStore extends DurableObject {
       CREATE TABLE IF NOT EXISTS tokens (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, expires_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS attempts (key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS photos (user_id TEXT PRIMARY KEY, data BLOB NOT NULL, updated_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS daily_results (user_id TEXT NOT NULL, day TEXT NOT NULL, puzzle_id TEXT NOT NULL, assisted INTEGER NOT NULL, solved_at INTEGER NOT NULL, moves_json TEXT NOT NULL, PRIMARY KEY (user_id, day));
+      CREATE TABLE IF NOT EXISTS daily_solvers (day TEXT NOT NULL, identity_hash TEXT NOT NULL, user_id TEXT, name TEXT NOT NULL, solved_at INTEGER NOT NULL, PRIMARY KEY (day, identity_hash));
       CREATE TABLE IF NOT EXISTS duels (a TEXT NOT NULL, b TEXT NOT NULL, a_wins INTEGER NOT NULL DEFAULT 0, b_wins INTEGER NOT NULL DEFAULT 0, draws INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (a, b));
       CREATE TABLE IF NOT EXISTS duel_games (room TEXT PRIMARY KEY, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS partidas (id TEXT PRIMARY KEY, room TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, white TEXT NOT NULL, black TEXT NOT NULL, white_elo INTEGER, black_elo INTEGER, result TEXT NOT NULL, reason TEXT NOT NULL, plies INTEGER NOT NULL, tc TEXT NOT NULL, pgn TEXT NOT NULL, at INTEGER NOT NULL);
@@ -188,7 +192,7 @@ export class AccountStore extends DurableObject {
         return { ok: true, ...(this.env.CUENTAS_DESARROLLO === '1' ? { enlace: link } : {}) };
       }
       case 'borrar':
-        for (const table of ['sessions', 'tokens', 'photos', 'visits']) this.sql.exec(`DELETE FROM ${table} WHERE user_id = ?`, user.id);
+        for (const table of ['sessions', 'tokens', 'photos', 'visits', 'daily_results', 'daily_solvers']) this.sql.exec(`DELETE FROM ${table} WHERE user_id = ?`, user.id);
         this.sql.exec('DELETE FROM duels WHERE a = ? OR b = ?', user.id, user.id);
         this.sql.exec('DELETE FROM users WHERE id = ?', user.id);
         return { ok: true };
@@ -319,6 +323,43 @@ export class AccountStore extends DurableObject {
           this.seen(user.id, now);
           return json({ user: publicUser(user) });
         }
+        case '/reto-diario':
+        case '/reto-diario-guardar': {
+          const user = await this.user(b.session, now);
+          requireThat(user, 'Tu sesión ha caducado. Vuelve a entrar.', 401);
+          const day = b.day || madridDay(now);
+          requireThat(availableDaily(day, now), 'Ese reto no está disponible.');
+          if (url.pathname === '/reto-diario-guardar') {
+            const puzzle = validateDailyResult({ ...b, day }, now);
+            this.sql.exec('INSERT OR IGNORE INTO daily_results (user_id, day, puzzle_id, assisted, solved_at, moves_json) VALUES (?, ?, ?, ?, ?, ?)', user.id, day, puzzle.i, b.assisted ? 1 : 0, now, JSON.stringify(b.moves));
+          }
+          const row = this.one('SELECT day, puzzle_id, assisted, solved_at FROM daily_results WHERE user_id = ? AND day = ?', user.id, day);
+          const total = this.one('SELECT COUNT(*) AS n FROM daily_results WHERE user_id = ?', user.id).n;
+          return json({ result: row ? { day: row.day, puzzleId: row.puzzle_id, assisted: !!row.assisted, solvedAt: row.solved_at } : null, total });
+        }
+        case '/reto-diario-resueltos':
+        case '/reto-diario-publicar': {
+          const today = madridDay(now), day = b.day || today;
+          // Los nombres públicos duran un día; los resultados privados de la cuenta se conservan.
+          if (this.solversDay !== today) { this.sql.exec('DELETE FROM daily_solvers WHERE day <> ?', today); this.solversDay = today; }
+          if (url.pathname === '/reto-diario-publicar') {
+            requireThat(day === today, 'Solo puedes publicar tu nombre en el reto de hoy.');
+            this.limit('reto-publicar:' + ip, 30, 3600000, now);
+            const user = await this.user(b.session, now);
+            const name = String(user?.nick || b.name || '').normalize('NFKC').trim().replace(/\s+/g, ' ');
+            requireThat(/^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,27}$/u.test(name), 'Escribe un nombre de entre 2 y 28 caracteres, sin símbolos especiales.');
+            if (!user) requireThat(!this.one('SELECT id FROM users WHERE nick_key = ?', nickKey(name)), 'Ese nick pertenece a una cuenta. Entra para utilizarlo.', 409);
+            const stored = user && this.one('SELECT puzzle_id, solved_at FROM daily_results WHERE user_id = ? AND day = ?', user.id, day);
+            if (!stored || stored.puzzle_id !== dailyPuzzle(day).i) validateDailyResult({ ...b, day }, now);
+            requireThat(user || typeof b.author === 'string' && /^[a-f0-9]{32,64}$/.test(b.author), 'Vuelve a abrir el reto para publicar tu nombre.');
+            const identity = await sha256(user ? 'cuenta:' + user.id : 'invitado:' + b.author);
+            const reported = Number(b.solvedAt);
+            const solvedAt = stored?.solved_at || (Number.isSafeInteger(reported) && reported > 0 && reported <= now + 30000 && madridDay(reported) === today ? Math.min(reported, now) : now);
+            this.sql.exec('INSERT INTO daily_solvers (day, identity_hash, user_id, name, solved_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(day, identity_hash) DO UPDATE SET name = excluded.name', day, identity, user?.id || null, name, solvedAt);
+            return json({ day, name, solvers: this.sql.exec('SELECT name, solved_at AS solvedAt FROM daily_solvers WHERE day = ? ORDER BY solved_at, identity_hash', today).toArray() });
+          }
+          return json({ day, accepting: day === today, solvers: day === today ? this.sql.exec('SELECT name, solved_at AS solvedAt FROM daily_solvers WHERE day = ? ORDER BY solved_at, identity_hash', today).toArray() : [] });
+        }
         case '/foto-quitar': {
           const user = await this.user(b.session, now);
           requireThat(user, 'Tu sesión ha caducado. Vuelve a entrar.', 401);
@@ -334,7 +375,7 @@ export class AccountStore extends DurableObject {
           requireThat(user, 'Tu sesión ha caducado. Vuelve a entrar.', 401);
           this.limit('borrar:' + user.id, 5, 900000, now);
           requireThat(await verifyPassword(String(b.password || ''), user.pass), 'La contraseña no es correcta.', 403);
-          for (const table of ['sessions', 'tokens', 'photos', 'visits']) this.sql.exec(`DELETE FROM ${table} WHERE user_id = ?`, user.id);
+          for (const table of ['sessions', 'tokens', 'photos', 'visits', 'daily_results', 'daily_solvers']) this.sql.exec(`DELETE FROM ${table} WHERE user_id = ?`, user.id);
           this.sql.exec('DELETE FROM duels WHERE a = ? OR b = ?', user.id, user.id);
           this.sql.exec('DELETE FROM users WHERE id = ?', user.id);
           return json({ ok: true });

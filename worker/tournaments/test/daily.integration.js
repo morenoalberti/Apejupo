@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { dailyPuzzle, madridDay } from '../../../js/reto-diario-core.js';
+const BASE=process.env.DAILY_TEST_BASE||'http://127.0.0.1:8789',ORIGIN='http://127.0.0.1:8080';
+assert.ok(['localhost','127.0.0.1'].includes(new URL(BASE).hostname));
+const call=async(action,data={},session='')=>{
+  const r=await fetch(BASE+'/api/cuentas/'+action,{method:'POST',headers:{Origin:ORIGIN,'Content-Type':'application/json',Authorization:'Bearer '+session},body:JSON.stringify(data)});
+  return {status:r.status,body:await r.json()};
+};
+test('reto diario: guardado privado, solución validada, repetición y otra cuenta',async()=>{
+  const suffix=randomBytes(4).toString('hex'),users=[];
+  for(const name of ['RetoA','RetoB']){const r=await call('registro',{nick:name+suffix,email:name+suffix+'@example.com',password:'clave-local-de-prueba'});assert.equal(r.status,201);users.push(r.body);}
+  const day=madridDay(),p=dailyPuzzle(day);
+  assert.equal((await call('reto-diario',{day})).status,401);
+  assert.equal((await call('reto-diario-guardar',{day,moves:p.s})).status,401);
+  assert.equal((await call('reto-diario',{day},users[0].session)).body.total,0);
+  assert.equal((await call('reto-diario-guardar',{day,moves:['a1a1']},users[0].session)).status,400);
+  const saved=await call('reto-diario-guardar',{day,moves:p.s,assisted:true},users[0].session);
+  assert.equal(saved.status,200);assert.equal(saved.body.result.puzzleId,p.i);assert.equal(saved.body.result.assisted,true);assert.equal(saved.body.total,1);
+  const repeated=await call('reto-diario-guardar',{day,moves:p.s,assisted:false},users[0].session);
+  assert.deepEqual(repeated.body,saved.body,'Un segundo intento conserva el primer resultado');
+  assert.deepEqual((await call('reto-diario',{day},users[0].session)).body,saved.body);
+  assert.equal((await call('reto-diario',{day},users[1].session)).body.result,null,'El resultado es privado de la cuenta');
+  const author=randomBytes(16).toString('hex'),name='Visitante_'+suffix;
+  assert.equal((await call('reto-diario-publicar',{day,name,author,moves:['a1a1']})).status,400);
+  const solvedAt=Date.now()-10000; const published=await call('reto-diario-publicar',{day,name,author,moves:p.s,solvedAt});
+  assert.equal(published.status,200);assert.equal(published.body.name,name);
+  const listed=await(await fetch(BASE+'/api/cuentas/reto-diario-resueltos?dia='+day,{headers:{Origin:ORIGIN}})).json();
+  assert.ok(listed.solvers.some(p=>p.name===name));assert.ok(listed.solvers.every(p=>Object.keys(p).sort().join(',')==='name,solvedAt'),'Solo se publican el nombre y la hora');
+  assert.equal(listed.solvers.find(p=>p.name===name).solvedAt,solvedAt,'La hora corresponde a la resolución, no a la publicación');
+  const edited=await call('reto-diario-publicar',{day,name:name+'2',author,moves:p.s});
+  assert.equal(edited.status,200);assert.equal(edited.body.solvers.find(p=>p.name===name+'2').solvedAt,solvedAt,'Editar el nombre conserva la hora');assert.equal(edited.body.solvers.filter(p=>p.name===name).length,0);
+  assert.equal(edited.body.solvers.filter(p=>p.name===name+'2').length,1,'Un navegador conserva una sola publicación');
+  assert.equal((await call('reto-diario-publicar',{day,name:users[0].user.nick,author,moves:p.s})).status,409,'El invitado no suplanta un nick registrado');
+  const registered=await call('reto-diario-publicar',{day,name:'Otro nombre'},users[0].session);
+  assert.equal(registered.status,200);assert.equal(registered.body.name,users[0].user.nick,'La cuenta utiliza su nick y su resultado ya comprobado');
+  const yesterday=new Date(Date.parse(day+'T12:00Z')-86400000).toISOString().slice(0,10);
+  assert.equal((await call('reto-diario-publicar',{day:yesterday,name,author,moves:p.s})).status,400);
+  const old=await(await fetch(BASE+'/api/cuentas/reto-diario-resueltos?dia='+yesterday,{headers:{Origin:ORIGIN}})).json();
+  assert.equal(old.accepting,false);assert.deepEqual(old.solvers,[],'Los nombres ya no aparecen al pasar a otro reto');
+});

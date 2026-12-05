@@ -585,6 +585,7 @@ export default {
       }
       // Clasificación del club (página ELO): pública y de solo lectura; solo nick, ELO, partidas y foto.
       if (path === '/api/cuentas/ranking' && request.method === 'GET') return withCors(await askAccounts('ranking', {}));
+      if (path === '/api/cuentas/reto-diario-resueltos' && request.method === 'GET') return withCors(await askAccounts('reto-diario-resueltos', { day: url.searchParams.get('dia') || '' }));
       // Administración de cuentas: la clave CUENTAS_ADMIN viaja en Authorization, nunca en la URL.
       const admin = /^\/api\/cuentas\/admin\/(lista|confirmar|reenviar|borrar)$/.exec(path);
       if (admin) {
@@ -592,7 +593,7 @@ export default {
         const b = await body(request);
         return withCors(await askAccounts('admin/' + admin[1], { id: b.id, key: bearer(request), ip: request.headers.get('CF-Connecting-IP') || 'local' }));
       }
-      const account = /^\/api\/cuentas\/(registro|entrar|reenviar|confirmar|recuperar|restablecer|yo|salir|borrar|foto-quitar)$/.exec(path);
+      const account = /^\/api\/cuentas\/(registro|entrar|reenviar|confirmar|recuperar|restablecer|yo|salir|borrar|foto-quitar|reto-diario|reto-diario-guardar|reto-diario-publicar)$/.exec(path);
       if (account) {
         requireThat(request.method === 'POST', 'Método no permitido.', 405);
         const b = await body(request);

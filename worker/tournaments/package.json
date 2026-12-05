@@ -8,6 +8,7 @@
     "test:integration": "node --test test/network.integration.js",
     "test:presence": "node --test test/presence.integration.js",
     "test:users": "node --test test/users.integration.js",
+    "test:daily": "node --test test/daily.integration.js",
     "test:welcome": "node --test test/welcome.integration.js",
     "test:retos": "node --test test/retos.integration.js",
     "test:trf": "node --test test/trf.integration.js",

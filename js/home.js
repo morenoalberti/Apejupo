@@ -4,7 +4,7 @@
   // ---------- Tablero de la portada: reproduce la partida 1.b4 e5 2.Ab2 Cf6 3.Axe5 Cc6 y vuelve a empezar ----------
   /* Dibujado en un canvas: el modo oscuro automatico de algunos moviles (Samsung Internet) no recolorea su contenido */
   (function () {
-    var boardEl = $("board"); if (!boardEl) return;
+    var boardEl = $("board"); if (!boardEl || document.getElementById("reto-del-dia")) return;
     var START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
     var MOVES = [["b2", "b4"], ["e7", "e5"], ["c1", "b2"], ["g8", "f6"], ["b2", "e5"], ["b8", "c6"]];
     var T_INI = 1000, T_MOVE = 380, T_GAP = 550, T_END = 2500; // pausa inicial, duración de cada jugada, pausa entre jugadas y pausa final (ms)

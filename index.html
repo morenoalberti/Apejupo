@@ -20,13 +20,14 @@
 <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
 <meta name="description" content="Club de ajedrez en Málaga: jugamos los miércoles a las 17:00 h en el Centro Ciudadano Parque Mediterráneo. Torneos, ajedrez online y entrenamiento.">
 <link rel="stylesheet" href="css/style.css?v=20261202-arrastre1">
+<link rel="stylesheet" href="css/reto-diario.css?v=20261205-reto1">
 <script type="application/ld+json" id="datos-club">{"@context": "https://schema.org", "@type": "SportsClub", "name": "Apejupo Chess Club", "alternateName": "Apejupo", "description": "Grupo de amigos que juega al ajedrez todos los miércoles a las 17:00 h en Málaga y organiza sus propios torneos.", "url": "https://apejupo.com/", "logo": "https://apejupo.com/assets/og-apejupo.jpg", "image": "https://apejupo.com/assets/og-apejupo.jpg", "sport": "Ajedrez", "address": {"@type": "PostalAddress", "streetAddress": "Calle Francisco Jiménez Lomas, 11", "addressLocality": "Málaga", "postalCode": "29004", "addressRegion": "Andalucía", "addressCountry": "ES"}, "location": {"@type": "Place", "name": "Centro Ciudadano Parque Mediterráneo", "address": {"@type": "PostalAddress", "streetAddress": "Calle Francisco Jiménez Lomas, 11", "addressLocality": "Málaga", "postalCode": "29004", "addressCountry": "ES"}}, "hasMap": "https://maps.app.goo.gl/yKii3MrJB7TaUyds5", "openingHoursSpecification": [{"@type": "OpeningHoursSpecification", "dayOfWeek": "https://schema.org/Wednesday", "opens": "17:00"}], "isAccessibleForFree": true}</script>
 <script defer src="js/analytics.js?v=20261120-cloudflare1"></script>
 <link rel="stylesheet" href="css/cuenta.css?v=20261117-admin1">
 <script type="application/ld+json" id="datos-pagina">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://apejupo.com/#web", "url": "https://apejupo.com/", "name": "Apejupo Chess Club", "inLanguage": "es-ES"}]}</script>
 <script src="js/idioma.js?v=20261120-banderas1"></script>
 </head>
-<body>
+<body class="home-with-daily">
 <header class="site-header">
   <div class="wrap bar">
     <a class="brand" href="index.html" aria-label="Apejupo Chess Club, inicio"><img src="assets/logo.svg" alt="Apejupo Chess Club" width="140" height="38"></a>
@@ -52,6 +53,37 @@
         </div>
       </div>
       <div class="board" id="board" role="img" aria-label="Tablero de ajedrez decorativo"></div>
+    </div>
+  </section>
+
+  <section id="reto-del-dia" class="wrap rd-section" aria-labelledby="rd-title">
+    <aside id="rd-community" class="rd-community" aria-labelledby="rd-solvers-title"><div class="rd-community-heading"><h3 id="rd-solvers-title">Lo han resuelto hoy</h3><span id="rd-solvers-count">—</span></div><p class="rd-solvers-zone">Hora de Madrid</p><ul id="rd-solvers" class="rd-solvers" tabindex="0" aria-label="Personas que han resuelto el reto de hoy"></ul><p id="rd-solvers-note">Cargando participantes…</p></aside>
+    <div class="rd-card" id="rd-card">
+      <div class="rd-board-area">
+        <div class="rd-board-top"><span id="rd-side">Cargando reto…</span><span class="rd-board-label" id="rd-turn">Tu turno</span></div>
+        <div id="rd-board" class="rd-board" role="group" aria-label="Tablero del reto diario" aria-describedby="rd-board-help" aria-busy="true"></div>
+        <p id="rd-board-help" class="rd-board-help">Toca una pieza y su destino, o arrástrala.</p>
+      </div>
+      <div class="rd-content">
+        <div class="rd-eyebrow"><span class="rd-spark" aria-hidden="true">✦</span> RETO DEL DÍA DE APEJUPO</div>
+        <h2 id="rd-title">¿Encuentras la mejor jugada?</h2>
+        <p class="rd-intro">Cada día, una nueva posición. Mueve las piezas y encuentra la solución.</p>
+        <div class="rd-meta"><span id="rd-date"></span><span id="rd-level"></span></div>
+        <div class="rd-feedback"><p id="rd-status" role="status" aria-live="polite">Preparando el tablero…</p><div id="rd-progress" class="rd-progress" aria-label="Progreso del reto"></div></div>
+        <div class="rd-actions">
+          <button id="rd-hint" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-1 1-1 2-1 2H9s0-1-1-2Z"/></svg><span>Pista</span></button>
+          <button id="rd-solution" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span>Ver solución</span></button>
+          <button id="rd-share" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m9 10.5 6-4m-6 7 6 4"/></svg><span>Compartir reto</span></button>
+        </div>
+        <div id="rd-line" class="rd-line" hidden><strong>La solución, paso a paso</strong><ol id="rd-moves"></ol></div>
+        <div id="rd-result" class="rd-result" hidden><span class="rd-result-mark" aria-hidden="true">✓</span><div><strong>¡Reto resuelto!</strong><p id="rd-result-detail"></p></div></div>
+        <form id="rd-publish" class="rd-publish" hidden><label for="rd-public-name">Pon tu nombre entre quienes lo han resuelto</label><div><input id="rd-public-name" name="name" minlength="2" maxlength="28" required autocomplete="nickname" placeholder="Tu nombre"><button type="submit">Publicar nombre</button></div><p>Visible para todos hasta el próximo reto.</p><p id="rd-publish-status" role="status" aria-live="polite"></p></form>
+        <p id="rd-published" class="rd-published" hidden>Tu nombre ya aparece entre quienes lo han resuelto hoy.</p>
+        <div class="rd-account"><p id="rd-account-status">Gratis y sin registro para jugar.</p><div class="rd-account-actions"><button id="rd-save" type="button" hidden>Entrar y guardar resultado</button><button id="rd-replay" type="button" hidden>Volver a jugar</button></div></div>
+        <div id="rd-copy" class="rd-copy" hidden><label for="rd-link">Enlace para compartir</label><input id="rd-link" readonly type="url"></div>
+        <p class="rd-bottom"><span>Un reto nuevo cada día</span><a href="tactica.html">Seguir entrenando <span aria-hidden="true">↗</span></a></p>
+        <noscript><p>Activa JavaScript para jugar al reto diario o visita <a href="tactica.html">Táctica</a>.</p></noscript>
+      </div>
     </div>
   </section>
 
@@ -95,9 +127,10 @@
 <script src="js/menu.js?v=20261126-mispartidas1"></script><script src="js/lienzos.js?v=20261123-lienzos2"></script>
 <script src="js/util.js?v=20261122-limpio1"></script>
 <script src="js/data.js"></script>
-<script src="js/home.js?v=20261120-idioma"></script>
+<script src="js/home.js?v=20261205-reto1"></script>
 <script src="js/torneo-config.js?v=20261122-conexion1"></script>
 <script type="module" src="js/cuenta.js?v=20261124-inscribete1"></script>
+<script type="module" src="js/reto-diario.js?v=20261205-reto1"></script>
 
 </body>
 </html>
