@@ -39,6 +39,8 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+new 
    const open=async(day='2026-12-10')=>{await page.goto(origin+'/?reto='+day+'#reto-del-dia');await page.locator('#rd-board button').first().waitFor();};
    const clickMove=async(from,to)=>{const tile=page.locator(`[data-square="${from}"]`);if(await tile.getAttribute('aria-pressed')!=='true')await tile.click();await page.locator(`[data-square="${to}"]`).click();};
    await open();const p=dailyPuzzle('2026-12-10');assert.equal(await page.locator('#reto-del-dia').getAttribute('data-puzzle-id'),p.i);
+   const boardBefore=await page.locator('#rd-board').boundingBox();
+   await page.evaluate(()=>{window.__boardFrames=[];window.__trackingBoard=true;const frame=()=>{if(!window.__trackingBoard)return;const r=document.getElementById('rd-board').getBoundingClientRect();window.__boardFrames.push({x:r.x,y:r.y,width:r.width,height:r.height});requestAnimationFrame(frame);};requestAnimationFrame(frame);});
    const position=async()=>page.locator('#rd-board button').evaluateAll(nodes=>nodes.map(n=>n.dataset.square+':'+n.dataset.piece));
    const before=await position(),chess=new Chess(p.f),wrong=chess.moves({verbose:true}).find(m=>m.from+m.to!==p.s[0]);
    await clickMove(wrong.from,wrong.to);assert.equal(await page.locator('#rd-status.error').count(),1);assert.deepEqual(await position(),before);
@@ -52,7 +54,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+new 
      const from=page.locator(`[data-square="${u.slice(0,2)}"]`);await from.focus();if(await from.getAttribute('aria-pressed')!=='true')await from.press('Enter');await page.locator(`[data-square="${u.slice(2,4)}"]`).press('Enter');
     }else await clickMove(u.slice(0,2),u.slice(2,4));
    }
-   await page.locator('#rd-result').waitFor({state:'visible'});assert.match(await page.locator('#rd-result-detail').textContent(),/con ayuda/);assert.equal(writes.length,0,'El invitado no intenta guardar sin sesión');
+   await page.locator('#rd-result').waitFor({state:'visible'});const boardAfter=await page.locator('#rd-board').boundingBox();const frames=await page.evaluate(()=>{window.__trackingBoard=false;return window.__boardFrames;});assert.ok(frames.length>0);for(const sample of [...frames,boardAfter])for(const key of ['x','y','width','height'])assert.ok(Math.abs(sample[key]-boardBefore[key])<.5,`El tablero permanece fijo durante jugadas y resultado: ${key}`);assert.match(await page.locator('#rd-result-detail').textContent(),/con ayuda/);assert.equal(writes.length,0,'El invitado no intenta guardar sin sesión');
    await page.locator('#rd-publish').waitFor({state:'visible'});await page.locator('#rd-public-name').fill('Visitante de prueba');await page.locator('#rd-publish button').click();await page.locator('#rd-published').waitFor({state:'visible'});assert.deepEqual(await page.locator('#rd-solvers .rd-solver-name').allTextContents(),['Visitante de prueba']);assert.match(await page.locator('#rd-solvers time').textContent(),/^\d{2}:\d{2}:\d{2}$/);
    await page.locator('#rd-share').click();assert.match(await page.evaluate(()=>window.__copied),/reto=2026-12-10#reto-del-dia/);
    await page.reload();await page.locator('#rd-result').waitFor({state:'visible'});
