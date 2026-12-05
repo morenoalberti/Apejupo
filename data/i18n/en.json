@@ -2721,5 +2721,7 @@
   "Cargando participantes…": "Loading participants…",
   "Sé el primero en resolverlo y dejar tu nombre.": "Be the first to solve it and leave your name.",
   "Publicando tu nombre…": "Publishing your name…",
-  "No se puede actualizar la lista. Volveremos a intentarlo.": "Unable to update the list. We will try again."
+  "No se puede actualizar la lista. Volveremos a intentarlo.": "Unable to update the list. We will try again.",
+  "Avanzado": "Advanced",
+  "Experto": "Expert"
 }

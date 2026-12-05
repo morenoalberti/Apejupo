@@ -1,6 +1,6 @@
 import { Chess } from '../assets/chess/chess.js';
 import { api, currentUser, openAuth } from './cuenta.js?v=20261124-inscribete1';
-import { availableDaily, dailyPuzzle, madridDay } from './reto-diario-core.js?v=20261205-reto1';
+import { availableDaily, dailyPuzzle, madridDay } from './reto-diario-core.js?v=20261205-avanzado1';
 
 const $=id=>document.getElementById(id),root=$('reto-del-dia'),board=$('rd-board');
 const names={k:'rey',q:'dama',r:'torre',b:'alfil',n:'caballo',p:'peón'},images=new Map();
@@ -151,7 +151,7 @@ function loadDay(next){
   root.dataset.day=day;root.dataset.puzzleId=puzzle.i;
   $('rd-public-name').value='';$('rd-publish-status').textContent='';$('rd-solvers').replaceChildren();$('rd-solvers-count').textContent='—';$('rd-solvers-note').textContent='Cargando participantes…';
   dateLabel();
-  $('rd-level').textContent=puzzle.r<1200?'Iniciación':'Intermedio';
+  $('rd-level').textContent=puzzle.r>=2200?'Experto':puzzle.r>=1800?'Avanzado':puzzle.r<1200?'Iniciación':'Intermedio';
   reset();
   if(record.solved){solved=true;locked=true;$('rd-result').hidden=false;$('rd-replay').hidden=false;$('rd-result-detail').textContent=record.assisted?'Completado con ayuda.':'Completado sin ayuda.';status('Ya has resuelto este reto. ¡Mañana te espera otro!', 'success');renderBoard();accountUI();}
   syncAccount();

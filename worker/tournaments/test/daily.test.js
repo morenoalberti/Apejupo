@@ -10,8 +10,13 @@ test('reto diario: 730 días sin repetir, posiciones legales y soluciones comple
     const day=new Date(Date.parse(DAILY_START+'T12:00:00Z')+i*86400000).toISOString().slice(0,10),p=dailyPuzzle(day);
     assert.ok(!seen.has(p.i));seen.add(p.i);
     assert.equal(validateDailyResult({day,moves:p.s},now).i,p.i);
-    assert.ok(p.r>=1000&&p.r<=1600&&p.s.length<=5);
+    if(day>='2026-12-06')assert.ok(p.r>=1900&&p.r<=2400&&p.s.length>=5&&p.s.length<=9);
+    else assert.ok(p.r>=1000&&p.r<=1600&&p.s.length<=5);
   }
+});
+test('reto diario: el nuevo nivel conserva el reto ya publicado y sus resultados',()=>{
+  assert.equal(dailyPuzzle('2026-12-05').i,'0D3eZ');
+  assert.ok(dailyPuzzle('2026-12-06').r>=1900);
 });
 test('reto diario: cambio de día de Madrid en invierno y verano',()=>{
   assert.equal(madridDay(Date.parse('2026-12-04T22:59:59Z')),'2026-12-04');
