@@ -15,14 +15,12 @@
 .rd-board-area { width: 100%; max-width: 330px; margin: 0 auto; }
 .rd-board-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; font-size: .77rem; font-weight: 650; color: var(--text); }
 .rd-board-label { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: .65rem; font-weight: 500; }
-.rd-board { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); aspect-ratio: 1; width: 100%; overflow: hidden; border-radius: 8px; box-shadow: 0 9px 22px #00000024; background: #769656; touch-action: none; user-select: none; -webkit-user-select: none; }
+.rd-board { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); aspect-ratio: 1; width: 100%; overflow: hidden; border-radius: 8px; box-shadow: 0 9px 22px #00000024; background: #769656; touch-action: none; user-select: none; -webkit-user-select: none; }
+.rd-board, .rd-board *, .rd-drag { color-scheme: only light; forced-color-adjust: none; }
+.rd-board > .rd-board-bg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 .rd-board[aria-busy="true"] { opacity: .8; }
-.rd-square { position: relative; display: block; min-width: 0; width: 100%; padding: 0; border: 0; border-radius: 0; aspect-ratio: 1; cursor: pointer; background: #eeeed2; color: #3c5430; -webkit-tap-highlight-color: transparent; }
-.rd-square.dark { background: #769656; color: #f5f3d9; }
-.rd-square::before { content: ''; position: absolute; inset: 0; pointer-events: none; }
-.rd-square.last::before { background: #edcc4080; }
-.rd-square.selected::before, .rd-square.hint::before { background: #f1ce35aa; box-shadow: inset 0 0 0 3px #ab801c; }
-.rd-square.destination::after { content: ''; position: absolute; width: 23%; height: 23%; left: 38.5%; top: 38.5%; border-radius: 50%; background: #14251b44; pointer-events: none; }
+.rd-square { position: relative; z-index: 1; display: block; min-width: 0; width: 100%; padding: 0; border: 0; border-radius: 0; aspect-ratio: 1; cursor: pointer; background: transparent; color: #3c5430; -webkit-tap-highlight-color: transparent; }
+.rd-square.dark { color: #f5f3d9; }
 .rd-square:focus-visible { z-index: 1; outline: 3px solid #2463b4; outline-offset: -3px; }
 .rd-square canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .rd-square.drag-source canvas { opacity: .2; }

@@ -23,6 +23,22 @@ function paint(canvas,key){
 function squares(){
   const cells=[];for(let row=0;row<8;row++)for(let col=0;col<8;col++)cells.push('abcdefgh'[side==='w'?col:7-col]+(side==='w'?8-row:row+1));return cells;
 }
+// Igual que en los otros tableros: el modo oscuro automático del móvil no recolorea un canvas.
+function paintSquares(cells,legal){
+  const canvas=board.querySelector('.rd-board-bg'),g=canvas.getContext('2d'),size=64;
+  g.clearRect(0,0,512,512);
+  cells.forEach((sq,i)=>{
+    const x=i%8*size,y=Math.floor(i/8)*size;
+    g.fillStyle=(Math.floor(i/8)+i%8)%2?'#769656':'#eeeed2';g.fillRect(x,y,size,size);
+    if(selected===sq||hint.includes(sq)){
+      g.fillStyle='#f1ce35aa';g.fillRect(x,y,size,size);
+      const line=3*512/board.clientWidth;g.lineWidth=line;g.strokeStyle='#ab801c';g.strokeRect(x+line/2,y+line/2,size-line,size-line);
+    }else if(last.includes(sq)){g.fillStyle='#edcc4080';g.fillRect(x,y,size,size);}
+    if(legal.includes(sq)){
+      g.fillStyle='#14251b44';g.beginPath();g.arc(x+size/2,y+size/2,size*.115,0,Math.PI*2);g.fill();
+    }
+  });
+}
 function renderBoard(){
   const cells=squares();
   board.translate=false;
@@ -35,10 +51,11 @@ function renderBoard(){
       if(i>=56){const n=document.createElement('span');n.className='rd-coordinate file';n.textContent=sq[0];b.append(n);}
       board.append(b);
     });
+    const background=document.createElement('canvas');background.className='rd-board-bg';background.width=background.height=512;background.setAttribute('aria-hidden','true');board.append(background);
   }
   const legal=selected&&!locked?chess.moves({square:selected,verbose:true}).map(m=>m.to):[];
   if(!cursor||!cells.includes(cursor))cursor=cells.find(sq=>chess.get(sq)?.color===side)||cells[0];
-  [...board.children].forEach((b,i)=>{
+  [...board.querySelectorAll(':scope > button')].forEach((b,i)=>{
     const sq=b.dataset.square,piece=chess.get(sq),key=piece?piece.color+piece.type.toUpperCase():'';
     b.className='rd-square'+((Math.floor(i/8)+i%8)%2?' dark':'')+(last.includes(sq)?' last':'')+(selected===sq?' selected':'')+(legal.includes(sq)?' destination':'')+(hint.includes(sq)?' hint':'');
     const pieceName=english()?({k:'king',q:'queen',r:'rook',b:'bishop',n:'knight',p:'pawn'})[piece?.type]:names[piece?.type];
@@ -46,6 +63,7 @@ function renderBoard(){
     b.setAttribute('aria-pressed',String(selected===sq));b.tabIndex=sq===cursor?0:-1;
     if(b.dataset.piece!==key){b.querySelector('canvas')?.remove();b.dataset.piece=key;if(key){const canvas=document.createElement('canvas');canvas.setAttribute('aria-hidden','true');b.append(canvas);paint(canvas,key);}}
   });
+  paintSquares(cells,legal);
   board.setAttribute('aria-busy','false');
   $('rd-turn').textContent=solved?'Completado':locked?'Juega el rival':'Tu turno';
   const done=solved?Math.ceil(puzzle.s.length/2):Math.ceil(step/2);

@@ -7,7 +7,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+new 
 (async()=>{
  const {dailyPuzzle}=await import(pathToFileURL(path.join(root,'js/reto-diario-core.js'))),{Chess}=await import(pathToFileURL(path.join(root,'assets/chess/chess.js')));
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
- const engines=[['Chromium',chromium,{channel:'msedge'}]],wk=[webkit.executablePath(),path.join(root,'build/browser-check/webkit-test/Playwright.exe')].find(p=>fs.existsSync(p));
+ const engines=[['Chromium',chromium,{channel:'msedge'}],['Chromium-force-dark',chromium,{channel:'msedge',args:['--enable-features=WebContentsForceDark']}]],wk=[webkit.executablePath(),path.join(root,'build/browser-check/webkit-test/Playwright.exe')].find(p=>fs.existsSync(p));
  if(wk)engines.push(['WebKit',webkit,{executablePath:wk}]);
  for(const [name,runner,options] of engines){
   const browser=await runner.launch({...options,headless:true});
@@ -79,6 +79,12 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+new 
     const c=await browser.newContext({viewport:{width,height:960},colorScheme:theme});
     await c.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.fulfill({body:''}));
     const view=await c.newPage();await view.goto(origin+'/');await view.locator('#rd-board button').first().waitFor();
+    const palette=await view.locator('#rd-board').evaluate(board=>{
+     const canvas=board.querySelector('.rd-board-bg'),g=canvas?.getContext('2d');
+     return {scheme:getComputedStyle(board).colorScheme,supportsAdjust:CSS.supports('forced-color-adjust','none'),adjust:getComputedStyle(board).forcedColorAdjust,squares:[...board.querySelectorAll('button')].map((tile,i)=>({last:tile.classList.contains('last'),dark:tile.classList.contains('dark'),background:getComputedStyle(tile).backgroundColor,pixel:g?[...g.getImageData(i%8*64+32,Math.floor(i/8)*64+32,1,1).data]:null}))};
+    });
+    assert.equal(palette.scheme,'light only');if(palette.supportsAdjust)assert.equal(palette.adjust,'none');
+    for(const tile of palette.squares){assert.equal(tile.background,'rgba(0, 0, 0, 0)');if(!tile.last)assert.deepEqual(tile.pixel,tile.dark?[118,150,86,255]:[238,238,210,255],`${name} ${width}px ${theme}: color de casilla independiente del tema`);}
     assert.equal(await view.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${name} ${width}px ${theme}`);
     await view.locator('#rd-card').screenshot({path:path.join(output,`${name}-tarjeta-${width}-${theme}.png`)});
     await c.close();
