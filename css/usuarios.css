@@ -21,7 +21,8 @@
 .us-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; list-style: none; margin: 24px 0 0; padding: 0; }
 .us-user { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 17px 15px; border: 1px solid var(--line); border-radius: 13px; background: color-mix(in srgb, var(--bg) 40%, var(--card)); }
 .us-user.online { border-color: color-mix(in srgb, #22c55e 25%, var(--line)); }
-.us-avatar { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 1px solid #db9f3830; border-radius: 13px; background: #db9f3812; color: #966318; font-size: .83rem; font-weight: 750; }
+.us-avatar { position: relative; overflow: hidden; display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 1px solid #db9f3830; border-radius: 13px; background: #db9f3812; color: #966318; font-size: .83rem; font-weight: 750; }
+.us-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .us-person { min-width: 0; flex: 1; }
 .us-person > strong { color: var(--text); font-size: .91rem; overflow-wrap: anywhere; }
 .us-person > small { margin-left: 4px; color: var(--muted); font-size: .7rem; }

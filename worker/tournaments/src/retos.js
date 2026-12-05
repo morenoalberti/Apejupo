@@ -34,10 +34,11 @@ export class ChallengeHub extends DurableObject {
       try {
         const res = await this.env.ACCOUNTS.getByName('cuentas').fetch('https://cuentas/' + (all ? 'usuarios-publicos' : 'jugadores'), { method: 'POST', body: '{}' });
         if (!res.ok) throw new Error('No se pudo consultar el directorio.');
-        this[cache] = { at: now, nicks: (await res.json()).nicks || [] };
-      } catch (error) { if (this[cache]) return this[cache].nicks; throw error; }
+        const data = await res.json();
+        this[cache] = { at: now, list: (all ? data.players : data.nicks) || [] };
+      } catch (error) { if (this[cache]) return this[cache].list; throw error; }
     }
-    return this[cache].nicks;
+    return this[cache].list;
   }
   send(ws, msg) { try { ws.send(JSON.stringify(msg)); } catch {} }
   toUser(userId, msg, filter = () => true) { for (const { ws, a } of this.entries()) if (a.user.id === userId && filter(ws, a)) this.send(ws, msg); }
@@ -59,9 +60,9 @@ export class ChallengeHub extends DurableObject {
     const url = new URL(request.url);
     if (url.pathname === '/jugadores' && request.method === 'GET') {
       try {
-        const now = Date.now(), nicks = await this.players(now, true);
+        const now = Date.now(), registered = await this.players(now, true);
         const online = new Set([...this.online(now).values()].map(user => key(user.nick)));
-        const players = nicks.map(nick => ({ nick, online: online.has(key(nick)) }));
+        const players = registered.map(({ nick, photo }) => ({ nick, photo, online: online.has(key(nick)) }));
         return Response.json({ players, serverNow: now }, { headers: { 'Cache-Control': 'no-store' } });
       } catch { return Response.json({ error: 'No se pudo consultar la lista de usuarios.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } }); }
     }

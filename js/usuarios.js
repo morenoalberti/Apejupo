@@ -17,7 +17,8 @@ function render() {
     const status = stale ? 'Sin actualizar' : p.online ? 'En línea' : 'Desconectado';
     const state = stale ? 'unknown' : p.online ? 'online' : 'offline';
     const initials = [...p.nick].slice(0,2).join('').toLocaleUpperCase('es');
-    return `<li class="us-user ${state}"><span class="us-avatar" aria-hidden="true">${esc(initials)}</span><div class="us-person"><strong translate="no">${esc(p.nick)}</strong>${low(p.nick) === me ? '<small>(tú)</small>' : ''}<span class="us-presence"><i class="us-dot ${state}" aria-hidden="true"></i>${status}</span></div></li>`;
+    const photo = p.photo ? `<img src="${esc(API + '/api/cuentas/foto/' + p.photo)}" alt="" width="44" height="44" loading="lazy" decoding="async">` : '';
+    return `<li class="us-user ${state}"><span class="us-avatar" aria-hidden="true"><span>${esc(initials)}</span>${photo}</span><div class="us-person"><strong translate="no">${esc(p.nick)}</strong>${low(p.nick) === me ? '<small>(tú)</small>' : ''}<span class="us-presence"><i class="us-dot ${state}" aria-hidden="true"></i>${status}</span></div></li>`;
   }).join('') || `<li class="us-empty">${!loaded ? loading ? 'Buscando usuarios…' : 'No se pudo cargar la lista. Pulsa Actualizar para volver a intentarlo.' : query || filter !== 'all' ? 'No hay usuarios que coincidan con el filtro.' : 'Todavía no hay usuarios registrados.'}</li>`;
   for (const button of document.querySelectorAll('[data-user-filter]')) button.setAttribute('aria-pressed', String(button.dataset.userFilter === filter));
 }
@@ -31,7 +32,7 @@ async function refresh() {
     if (!response.ok) throw new Error('No se pudo consultar la lista.');
     const data = await response.json();
     if (!Array.isArray(data.players)) throw new Error('Lista no válida.');
-    players = [...new Map(data.players.filter(p => typeof p.nick === 'string').map(p => [low(p.nick),{nick:p.nick,online:p.online === true}])).values()];
+    players = [...new Map(data.players.filter(p => typeof p.nick === 'string').map(p => [low(p.nick),{nick:p.nick,online:p.online === true,photo:/^[a-f0-9]{24}\?v=\d+$/.test(p.photo) ? p.photo : null}])).values()];
     loaded = true; stale = false;
     $('us-status').textContent = 'El estado de conexión se actualiza automáticamente.';
     $('us-status').classList.remove('error');
@@ -44,6 +45,7 @@ async function refresh() {
   }
 }
 $('us-search').addEventListener('input',render);
+$('us-list').addEventListener('error',event=>{if(event.target.matches('.us-avatar img'))event.target.remove();},true);
 $('us-refresh').addEventListener('click',refresh);
 for (const button of document.querySelectorAll('[data-user-filter]')) button.addEventListener('click',()=>{filter = button.dataset.userFilter; render();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});

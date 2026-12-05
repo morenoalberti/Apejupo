@@ -963,6 +963,12 @@ function renderControls() {
   $('to-pause').hidden = !arena(t) || !mine?.active || ended;
   pauseButton('to-pause', mine?.paused); $('to-pause').disabled = !connected;
   $('to-withdraw').hidden = !mine?.active || ended; $('to-withdraw-label').textContent = t.status === 'waiting' ? 'Cancelar inscripción' : 'Retirarme del torneo';
+  // En la espera del organizador, la inscripción comparte fila con los demás controles.
+  const membership = $('to-membership'), withdraw = $('to-withdraw');
+  const docked = t.status === 'waiting' && !t.challenge && !presencial(t) && !$('to-host').hidden;
+  const actions = docked ? $('to-host-actions') : membership;
+  if (withdraw.parentElement !== actions) actions.append(withdraw);
+  membership.classList.toggle('to-membership-docked', docked);
   $('to-withdraw').disabled = !connected;
   $('to-join-form').querySelector('button').disabled = !connected;
   const g = t.game, ownGame = g && (g.white === t.me || g.black === t.me);
