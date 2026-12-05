@@ -165,6 +165,10 @@
 .to-countdown span { font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .to-countdown strong { font-family: ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; font-size: 2.1rem; }
 .to-countdown.urgent strong { color: #d64545; }
+.to-round-countdown { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 20px; background: #07122288; pointer-events: none; }
+.to-round-countdown > div { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(100%, 440px); padding: 28px 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--card); color: var(--text); box-shadow: 0 24px 70px #0006; text-align: center; }
+.to-round-countdown span { font-size: clamp(1rem, 3vw, 1.25rem); }
+.to-round-countdown strong { font: 800 clamp(5rem, 20vmin, 9rem)/1 ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; color: var(--to-accent); }
 .to-podium { display: flex; justify-content: center; align-items: flex-end; gap: 14px; margin: 6px 0 26px; }
 .to-step { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; width: min(200px, 31%); }
 .to-step strong { font-size: 1.05rem; overflow-wrap: anywhere; }
@@ -729,7 +733,7 @@ body.to-focus #to-standings-panel th { position: sticky; top: 0; background: var
 /* Suizo y cerrado: partidas ya terminadas de la ronda, con el resultado encima hasta la ronda siguiente */
 .to-live.done { position: relative; }
 /* Miniaturas: el resultado como en el tablero principal (grande, inclinado y semitransparente) */
-.to-live.done { container-type: inline-size; }
+.to-live.done { container-type: inline-size; overflow: hidden; }
 .to-live.done::after { content: attr(data-result); position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; font: 800 clamp(1.6rem, 24cqi, 11rem)/1 system-ui, sans-serif; letter-spacing: -.02em; color: rgba(255, 255, 255, .5); -webkit-text-stroke: 1px rgba(0, 0, 0, .35); text-shadow: 0 6px 24px rgba(0, 0, 0, .45); pointer-events: none; transform: rotate(-18deg); white-space: nowrap; }
 
 /* Revancha tras un reto (js/torneo-online.js) */
@@ -780,6 +784,9 @@ body.to-focus #to-standings-panel th { position: sticky; top: 0; background: var
 
 /* Estado en la clasificación del arena: verde parpadeante = jugando, gris = sin partida ahora */
 .to-state { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; vertical-align: 1px; background: #94a3b8; }
+.to-presence { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; vertical-align: 1px; background: #94a3b8; }
+.to-presence.online { background: #22c55e; box-shadow: 0 0 0 3px #22c55e33; }
+.to-presence.offline { background: #ef4444; }
 .to-state.on { background: #22c55e; box-shadow: 0 0 0 3px #22c55e33; animation: to-blink 1.2s ease-in-out infinite; }
 @keyframes to-blink { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .to-state.on { animation: none; } }

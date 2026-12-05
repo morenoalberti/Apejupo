@@ -61,7 +61,7 @@ const server = http.createServer((req, res) => {
           const rect = el => {const r=el.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom};};
           const panel=document.querySelector('#to-game-panel'), board=document.querySelector('#to-board');
           const squares=[...board.querySelectorAll('button')], clocks=[...panel.querySelectorAll('.to-clock')].map(rect), names=[...panel.querySelectorAll('.to-player>span')].map(rect), b=rect(board);
-          return { board:b,panel:rect(panel),cell:rect(squares[0]),squares:squares.length,pieces:board.querySelectorAll('canvas').length,clocks,names,
+          return { board:b,panel:rect(panel),cell:rect(squares[0]),squares:squares.length,pieces:board.querySelectorAll('canvas[data-piece]').length,clocks,names,
             sidebar:rect(document.querySelector('.to-sidebar')),standings:rect(document.querySelector('#to-standings-panel')),overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth,
             overlap:clocks.some((c,i)=>names[i].right>c.x+1),compact:document.body.classList.contains('to-compact-game'),landscape:document.body.classList.contains('to-landscape-game'),scroll:scrollY,
             contained:squares.every(s=>{const r=rect(s);return r.x>=b.x-1&&r.y>=b.y-1&&r.right<=b.right+1&&r.bottom<=b.bottom+1;}),

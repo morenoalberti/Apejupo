@@ -85,7 +85,7 @@ function setConnection(text, online = false) {
   // Sin datos del torneo no hay sala que enseñar: ni tablero, ni «Tablas»/«Abandonar», ni participantes.
   document.querySelector('.to-room-layout').hidden = roomGone && !state;
   for (const id of ['to-connection', 'to-boards-conn']) { $(id).textContent = text; $(id).classList.toggle('online', online); }
-  if (state) { boardKey = ''; renderGame(); renderControls(); }
+  if (state) { boardKey = ''; render(); }
 }
 async function request(path, { key, ...options } = {}) {
   const timeout = window.APEJUPO_TORNEOS_TIMEOUT || 15000, deadline = Date.now() + timeout;
@@ -369,7 +369,9 @@ function connect() {
     retry = 0; lastReceived = Date.now(); setConnection('Conectado', true); hello();
     heartbeat = setInterval(() => {
       if (Date.now() - lastReceived > 75000) ws.close();
-      else if (ws.readyState === WebSocket.OPEN) ws.send('ping');
+      else if (ws.readyState === WebSocket.OPEN) {
+        ws.send('ping'); ws.send(JSON.stringify({ type: 'presence' }));
+      }
     }, 30000);
   };
   ws.onmessage = event => {
@@ -377,6 +379,7 @@ function connect() {
     lastReceived = Date.now();
     if (event.data === 'pong') return;
     let next; try { next = JSON.parse(event.data); } catch { return; }
+    if (next.type === 'presence') { if (state && Array.isArray(next.online)) { state.online = next.online; render(); } return; }
     if (next.type === 'host-token') { try { write(hostKey(roomId), next.token); } catch {} return; }
     if (next.type === 'error') { pending = false; optimistic = null; boardKey = ''; if (isDupError(next.message)) noticeBox('Jugador repetido', next.message); else message(next.message, true); if (state) renderGame(); return; }
     if (next.type === 'move') { if (state) applyMove(next); return; }
@@ -456,9 +459,15 @@ function render() {
   $('to-standings').closest('table').tHead.rows[0].innerHTML = '<th scope="col">#</th><th scope="col">Jugador</th>' + (presencial(t) ? '<th scope="col" class="to-st-elo-col">ELO</th>' : '') + '<th scope="col">Pts</th>'
     + (arena(t) ? '<th scope="col"><abbr title="Partidas jugadas">PJ</abbr></th>' : tbCols.map((k, i) => `<th scope="col"${i ? ' class="to-tb-col2"' : ''}><abbr title="${esc(TB[k][0])}">${TB[k][1]}</abbr></th>`).join(''));
   const tag = p => (p.registered ? ' <span class="to-registered" title="Cuenta registrada">✓</span>' : '') + (!p.active ? ' <small>retirado</small>' : '');
-  // Arena en marcha: delante del nombre, punto verde parpadeante si está jugando y gris fijo si no (esperando o partida terminada).
-  const dot = p => arena(t) && p.active && p.paused && t.status !== 'finished' ? '<span class="to-state paused" title="Ha salido del torneo (en pausa)" aria-label="En pausa"></span>'
-    : arena(t) && t.status === 'playing' && p.active ? `<span class="to-state ${p.playing ? 'on' : 'off'}" title="${p.playing ? 'Jugando' : 'Sin partida ahora'}" aria-label="${p.playing ? 'Jugando' : 'Sin partida ahora'}"></span>` : '';
+  const online = new Set(t.online || []);
+  const dot = p => {
+    const known = connected && Array.isArray(t.online), present = known && online.has(p.id);
+    const label = !known ? 'Conexión por comprobar' : present ? 'En línea' : 'Desconectado';
+    const activity = arena(t) && p.playing ? ' · Jugando' : '';
+    const paused = arena(t) && p.active && p.paused && t.status !== 'finished'
+      ? '<span class="to-state paused" title="Ha salido del torneo (en pausa)" role="img" aria-label="En pausa"></span>' : '';
+    return `<span class="to-presence ${!known ? 'unknown' : present ? 'online' : 'offline'}" role="img" title="${label}${activity}" aria-label="${label}${activity}"></span>${paused}`;
+  };
   // Desempate con decimales (Sonneborn-Berger de la doble vuelta): «0,75», no «0.75».
   const tb = n => Number.isInteger(n) || n % 1 === .5 ? formatPoints(n) : n.toLocaleString('es-ES', { maximumFractionDigits: 2 });
   // Presencial: foto, bandera, título y puntos en relieve (sin podio).
@@ -603,6 +612,14 @@ function renderBoards() {
   const shown = arena(state) ? live : state.games.filter(g => g.round === state.round && !g.bye && g.fen);
   if (!shown.some(g => g.id === zoomed)) zoomed = null;
   const grid = $('to-boards-grid');
+  const roundKey = `${state.id}:${arena(state) ? 'arena' : state.round}`;
+  if (boardRound !== roundKey) {
+    // La ronda nueva sustituye la cuadrícula completa, incluida cualquier ampliación
+    // y las evaluaciones pendientes de los tableros de la ronda anterior.
+    if (boardRound) zoomed = null;
+    grid.replaceChildren(); boardCards.clear(); boardOrder = ''; sfQueue.clear();
+    boardRound = roundKey;
+  }
   grid.classList.toggle('has-zoom', !!zoomed);
   // Cada tablero se crea una vez y en cada jugada solo cambian sus casillas: así no tiembla nada.
   for (const [id, c] of boardCards) if (!shown.some(g => g.id === id)) { c.el.remove(); boardCards.delete(id); }
@@ -626,7 +643,7 @@ function renderBoards() {
   updateMiniClocks();
 }
 const boardCards = new Map();
-let boardOrder = '';
+let boardOrder = '', boardRound = '';
 function boardCard(g) {
   const el = document.createElement('button'); el.type = 'button'; el.className = 'to-live big'; el.dataset.watch = g.id;
   const cells = Array.from({ length: 64 }, (_, i) => `<i class="${(Math.floor(i / 8) + i % 8) % 2 ? 'dk' : ''}"></i>`).join('');
@@ -1271,13 +1288,21 @@ function updateClocks() {
   const closing = arenaClosing(t, now);
   if (closing !== lastArenaClosing) { lastArenaClosing = closing; renderWaiting(); }
   const me = t.standings.find(p => p.id === t.me);
+  const between = !presencial(t) && !arena(t) && t.status === 'between' && Number.isFinite(t.nextRoundAt);
+  const roundCountdown = $('to-round-countdown');
+  roundCountdown.hidden = !between || !connected || roomGone;
+  if (between) {
+    const seconds = Math.max(0, Math.ceil((t.nextRoundAt - now) / 1000));
+    $('to-round-countdown-label').textContent = `${t.challenge ? 'La partida' : 'La ronda'} ${t.round + 1} empieza en`;
+    $('to-round-countdown-value').textContent = seconds;
+  }
   // En la sala de espera la cuenta atrás grande ya dice cuándo empieza.
-  $('to-phase').textContent = isMatch(t) && t.status === 'between' ? `Siguiente partida en ${Math.max(0, Math.ceil((t.nextRoundAt - now) / 1000))} s`
+  $('to-phase').textContent = isMatch(t) && t.status === 'between' ? 'Entre partidas'
     : isMatch(t) && t.status === 'playing' ? `Partida ${t.round} de ${t.rounds}`
     : isMatch(t) && t.status === 'finished' ? 'Match terminado'
     : t.status === 'waiting' || t.challenge ? ''
     : arena(t) && t.status === 'playing' ? (closing ? 'Tiempo cumplido: esperando las últimas partidas, que cuentan para la clasificación final' : t.pairingsCloseAt && now >= t.pairingsCloseAt ? (me?.active && !me.playing ? 'Ya no hay emparejamientos nuevos' : '') : me?.active && !me.playing && !me.paused ? 'Buscando rival…' : '')
-    : t.status === 'between' ? (presencial(t) ? `Ronda ${t.round} completada · Esperando a la organización` : `Siguiente ronda en ${Math.max(0, Math.ceil((t.nextRoundAt - now) / 1000))} s`) : t.status === 'playing' ? `Ronda ${t.round} de ${t.rounds}` : t.status === 'finished' ? '' : 'Torneo cancelado'; // terminado: sin rótulo (ya lo dice la etiqueta «Finalizado»)
+    : t.status === 'between' ? (presencial(t) ? `Ronda ${t.round} completada · Esperando a la organización` : `Ronda ${t.round} completada`) : t.status === 'playing' ? `Ronda ${t.round} de ${t.rounds}` : t.status === 'finished' ? '' : 'Torneo cancelado'; // terminado: sin rótulo (ya lo dice la etiqueta «Finalizado»)
   // «Buscando rival…» ya sale más abajo (en el panel de espera): junto a «Termina en» no se repite.
   $('to-phase').hidden = $('to-phase').textContent === 'Buscando rival…';
   // Cuenta atrás grande del arena, como en Lichess.

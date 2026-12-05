@@ -6,6 +6,7 @@
     "dev": "wrangler dev --local --ip 127.0.0.1 --port 8789",
     "test": "node --test test/*.test.js",
     "test:integration": "node --test test/network.integration.js",
+    "test:presence": "node --test test/presence.integration.js",
     "test:retos": "node --test test/retos.integration.js",
     "test:trf": "node --test test/trf.integration.js",
     "test:admin": "node --test test/admin.integration.js",

@@ -219,6 +219,7 @@ export class TournamentRoom extends DurableObject {
     const a = ws.deserializeAttachment() || {};
     const c = this.capabilities(a.playerHash, a.hostHash, a.accountId, a.admin);
     ws.send(JSON.stringify({ ...snapshot(this.t, c.playerId, c.host, a.game, Date.now(), a.playerHash),
+      online: [...this.online()],
       prizeAccess: this.prizeAccess(a.accountId, a.admin),
       ...(c.host && isPresencial(this.t) ? { trf: trfAvailability(this.t) } : {}) }));
   }
@@ -232,7 +233,7 @@ export class TournamentRoom extends DurableObject {
   flush() {
     this.lastFlush = Date.now();
     if (!this.t) return;
-    const shared = JSON.stringify(sharedSnapshot(this.t, this.lastFlush)).slice(0, -1), players = new Map(this.t.players.map(p => [p.hash, p.id])), accounts = new Map(this.t.players.filter(p => p.accountId).map(p => [p.accountId, p.id])), details = new Map();
+    const shared = JSON.stringify({ ...sharedSnapshot(this.t, this.lastFlush), online: [...this.online(this.lastFlush)] }).slice(0, -1), players = new Map(this.t.players.map(p => [p.hash, p.id])), accounts = new Map(this.t.players.filter(p => p.accountId).map(p => [p.accountId, p.id])), details = new Map();
     let trf;
     for (const ws of this.ctx.getWebSockets()) {
       try {
@@ -273,6 +274,7 @@ export class TournamentRoom extends DurableObject {
     const ids = new Set();
     for (const ws of this.ctx.getWebSockets()) {
       try {
+        if (ws.readyState !== WebSocket.OPEN) continue;
         const a = ws.deserializeAttachment() || {};
         if (!a.playerHash && !a.accountId) continue;
         const ping = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() || 0;
@@ -416,6 +418,10 @@ export class TournamentRoom extends DurableObject {
         a.count++;
         ws.serializeAttachment(a);
         requireThat(a.count <= 24, 'Estás enviando demasiadas acciones. Espera unos segundos.', 429);
+        if (b.type === 'presence') {
+          ws.send(JSON.stringify({ type: 'presence', online: [...this.online(now)] }));
+          return;
+        }
         if (b.type === 'hello') {
           a.playerHash = TOKEN.test(b.token) ? await hash(b.token) : null;
           a.hostHash = TOKEN.test(b.hostToken) ? await hash(b.hostToken) : null;
@@ -446,7 +452,10 @@ export class TournamentRoom extends DurableObject {
           if (this.t.challenge && this.t.status === 'waiting' && this.online(now).size === 2) { startTournament(this.t, now); await this.save(); this.broadcast(); }
           // Quien entra (o vuelve) puede completar una pareja en el modo arena.
           else if (this.pair(now)) { await this.save(); this.broadcast(); }
-          else this.send(ws);
+          else {
+            this.send(ws);
+            if (this.capabilities(a.playerHash, a.hostHash, a.accountId).playerId) this.broadcast();
+          }
           this.sendChat(ws);
           return;
         }
@@ -483,8 +492,14 @@ export class TournamentRoom extends DurableObject {
       }
     });
   }
-  webSocketClose(ws, code) { try { ws.close(code === 1005 ? 1000 : code); } catch {} }
-  webSocketError(ws) { try { ws.close(1011, 'Conexión interrumpida.'); } catch {} }
+  disconnect(ws, code, reason = '') {
+    // Puede seguir en getWebSockets durante el cierre. Quitar su identidad evita
+    // anunciarlo conectado; otra pestaña del mismo jugador mantiene su presencia.
+    try { ws.serializeAttachment({}); ws.close(code, reason); } catch {}
+    if (this.t) this.broadcast();
+  }
+  webSocketClose(ws, code) { this.disconnect(ws, code === 1005 ? 1000 : code); }
+  webSocketError(ws) { this.disconnect(ws, 1011, 'Conexión interrumpida.'); }
   async alarm() {
     return this.ctx.blockConcurrencyWhile(async () => {
       if (!this.t) return;

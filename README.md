@@ -42,6 +42,10 @@ La elección de español o inglés se conserva al abrir menús y navegar, inclus
 
 En las partidas de `jugar-torneo.html`, las pantallas táctiles de poca altura usan un ajuste automático. En horizontal, nombres, relojes y acciones quedan junto al tablero; en vertical se conserva su distribución habitual. Las casillas mantienen un tamaño mínimo según el ancho disponible. Al cambiar de orientación la vista se sitúa en la partida y al volver se recupera la posición anterior, sin recolocar la página con cada jugada. Comprobación aislada: `node scripts/test_playing_mobile.cjs` (19 tamaños, arena y suizo, ambos idiomas, Chromium y WebKit si está instalado, pulsaciones y arrastre táctil).
 
+La lista de participantes online muestra un círculo verde si el jugador está conectado al torneo y rojo si está desconectado. Mientras se recupera la conexión del navegador, el círculo es gris. Varias pestañas del mismo jugador cuentan como una sola presencia. Los cambios se notifican al entrar y salir, con una comprobación cada 30 segundos para descartar conexiones sin señal.
+
+En suizo y Round-Robin, «Ver tableros» conserva las partidas terminadas hasta el cambio de ronda; entonces sustituye las miniaturas y cierra cualquier ampliación anterior. La pausa entre rondas muestra los segundos grandes y centrados en la pantalla, tanto en la sala como en las miniaturas. Comprobación aislada: `node scripts/test_tournament_rounds.cjs` (320, 390 y 1280 píxeles, incluida doble vuelta). Presencia real con WebSocket: en `worker/tournaments`, arrancar `npm run dev` con `CUENTAS_DESARROLLO=1` y ejecutar `npm run test:presence`.
+
 ## Comentaristas en ventana flotante
 
 En `torneo.html`, un único botón abre la emisión asociada al torneo que se está viendo. Si no hay una emisión programada en ese momento, el botón queda gris y debajo aparece la próxima hora de emisión en Madrid; si solo se conoce el inicio de la ronda, se identifica como tal. Sin horario publicado se indica «por confirmar». La lista de torneos invita a abrir un torneo, sin tarjetas ni selectores de canales genéricos.
