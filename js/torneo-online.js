@@ -6,7 +6,7 @@ import { createPrizePanel } from './torneo-premios.js?v=20261119-condiciones';
 import { createTrfPanel } from './torneo-trf.js?v=20261119-trf4';
 import { createFederationPicker } from './selector-federacion.js';
 import { openTournamentShare } from './torneo-compartir.js?v=20261203-copia5';
-import { createTournamentWelcome } from './torneo-bienvenida.js?v=20261205-voz7';
+import { createTournamentWelcome } from './torneo-bienvenida.js?v=20261205-voz8';
 
 const $ = id => document.getElementById(id);
 const tournamentWelcome = createTournamentWelcome($('to-welcome'));

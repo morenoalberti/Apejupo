@@ -90,18 +90,15 @@ export function createTournamentWelcome(root) {
           : 'Activa la voz para escuchar la bienvenida cinco segundos antes del inicio.');
     }
     const key = keyOf(t), claimed = attempted.has(key) || stored(key);
-    button.textContent = ready() && failed !== key ? 'Probar voz' : 'Activar voz';
-    button.hidden = !supported || (imminent && !!claimed && failed !== key);
+    button.hidden = !supported || (failed !== key && (ready() || (imminent && !!claimed)));
   }
   button.addEventListener('click', () => {
     activated = true; failed = '';
     const liveNow = Date.now() + clockOffset;
-    const imminent = eligible(current) && !!current.launchAt && target(current) > liveNow && target(current) - liveNow <= 5000;
     try {
       synth.resume();
-      if (!imminent && current) playGreeting(current);
     } catch { activated = false; }
-    // Si estamos ya en los cinco segundos, no se encola la confirmación delante del anuncio.
+    // Activar solo habilita el anuncio automático de los cinco segundos previos.
     if (current) update(current, connected, liveNow);
   });
   // Cualquier interacción previa también permite el aviso, sin exigir otro clic al inscrito.

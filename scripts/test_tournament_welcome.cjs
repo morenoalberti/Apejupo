@@ -43,15 +43,15 @@ const server = http.createServer((req,res)=>{
       await update(page,state,6000);
       assert.equal((await messages(page)).length,0,'No se anuncia seis segundos antes');
       await page.getByRole('button',{name:'Activar voz'}).click();
-      await page.waitForFunction(()=>window.__spoken.length===3);
-      const preview=await page.evaluate(()=>window.__spoken);
-      assert.deepEqual(preview.map(u=>u.text),['Bienvenidos todos al Abierto de Apejupo II.','El torneo comenzará en unos segundos.','Suerte a todos.'],'Probar voz reproduce la bienvenida completa');
-      assert.ok(preview[1].at-preview[0].at>=375,'Pausa de 0,4 segundos después del nombre');
-      assert.ok(preview[2].at-preview[1].at>=375,'Pausa de 0,4 segundos antes de desear suerte');
-      assert.equal(preview[1].rate,1.05,'La frase del inicio no alarga las palabras');
-      await page.evaluate(()=>window.__spoken=[]);
+      assert.equal(await page.evaluate(()=>window.__spoken.length),0,'Activar no reproduce una prueba');
+      assert.equal(await page.getByRole('button').isVisible(),false,'La voz activada no ofrece un botón de prueba');
       await update(page,state,5000);
       await page.waitForFunction(()=>window.__spoken.length===3);
+      const greeting=await page.evaluate(()=>window.__spoken);
+      assert.deepEqual(greeting.map(u=>u.text),['Bienvenidos todos al Abierto de Apejupo II.','El torneo comenzará en unos segundos.','Suerte a todos.']);
+      assert.ok(greeting[1].at-greeting[0].at>=375,'Pausa de 0,4 segundos después del nombre');
+      assert.ok(greeting[2].at-greeting[1].at>=375,'Pausa de 0,4 segundos antes de desear suerte');
+      assert.equal(greeting[1].rate,1.05,'La frase del inicio no alarga las palabras');
       const spoken=await messages(page);
       assert.equal(spoken.length,1);
       assert.equal(spoken[0].text,'Bienvenidos todos al Abierto de Apejupo II.');
@@ -103,7 +103,7 @@ const server = http.createServer((req,res)=>{
       assert.equal(await fallback.getByRole('button').isVisible(),false);
       assert.match(await fallback.locator('p').textContent(),/Bienvenidos todos al Abierto de Apejupo II/);
       await unsupported.close();
-      console.log(`OK ${name}: voz femenina, tres frases, pausas, prueba completa, cinco segundos, repetición, varias pestañas y bloqueo de audio`);
+      console.log(`OK ${name}: activación sin prueba, voz femenina, tres frases, pausas, cinco segundos, repetición, varias pestañas y bloqueo de audio`);
     }finally{await browser.close();}
   }
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>server.close());
