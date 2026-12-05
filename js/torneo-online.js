@@ -1293,6 +1293,24 @@ function clock(ms) {
   const seconds = Math.ceil(Math.max(0, ms) / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
+function renderStartClock(seconds, mode) {
+  const el = $('to-wait-clock'), english = document.documentElement.lang === 'en';
+  const view = `${mode}:${english}`;
+  const units = mode === 'grace' ? [[Math.floor(seconds / 60), english ? 'Minutes' : 'Minutos'], [seconds % 60, english ? 'Seconds' : 'Segundos']]
+    : mode === 'launch' ? [[seconds, english ? 'Seconds' : 'Segundos']]
+      : [[Math.floor(seconds / 3600), english ? 'Hours' : 'Horas'], [Math.floor(seconds % 3600 / 60), english ? 'Minutes' : 'Minutos'], [seconds % 60, english ? 'Seconds' : 'Segundos']];
+  if (el.dataset.view !== view) {
+    el.dataset.view = view; el.dataset.mode = mode;
+    el.innerHTML = mode === 'manual' ? `<span class="to-wait-manual-copy">${english ? 'When the organizer gives the go-ahead' : 'Cuando lo decida el organizador'}</span>`
+      : units.map(([, label]) => `<span class="to-wait-unit" aria-hidden="true"><b></b><span>${label}</span></span>`).join('');
+  }
+  if (mode === 'manual') { el.removeAttribute('aria-label'); return; }
+  [...el.querySelectorAll('b')].forEach((value, i) => {
+    const text = String(units[i][0]).padStart(2, '0');
+    if (value.textContent !== text) value.textContent = text;
+  });
+  el.setAttribute('aria-label', units.map(([value, label]) => `${value} ${label}`).join(', '));
+}
 function updateClocks() {
   if (!state) return;
   const now = Date.now() + offset, t = state;
@@ -1332,13 +1350,10 @@ function updateClocks() {
   if (t.status === 'waiting') {
     const startsAt = t.launchAt || t.startsAt;
     const left = startsAt ? Math.max(0, startsAt - now) : null, s = left === null ? 0 : Math.ceil(left / 1000);
-    const remaining = `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')} min ${String(s % 60).padStart(2, '0')} s`;
     // Pasada la hora sin 4 inscritos: se espera hasta 10 minutos a que lleguen; si no, se cancela.
     const grace = !t.launchAt && t.startsAt && !presencial(t) && now >= t.startsAt, g = grace ? Math.max(0, Math.ceil((t.startsAt + 600000 - now) / 1000)) : 0;
     $('to-wait-label').textContent = grace ? 'Esperando jugadores: hacen falta 4' : startsAt ? 'El torneo empieza en' : 'El torneo empezará';
-    $('to-wait-clock').textContent = t.launchAt ? `${s} s` : grace ? `${String(Math.floor(g / 60)).padStart(2, '0')}:${String(g % 60).padStart(2, '0')}` : t.startsAt ? remaining : 'cuando lo decida el organizador';
-    $('to-wait-clock').classList.toggle('to-wait-hours', !!t.startsAt && !grace);
-    $('to-wait-clock').classList.toggle('to-wait-manual', !t.startsAt);
+    renderStartClock(grace ? g : s, t.launchAt ? 'launch' : grace ? 'grace' : t.startsAt ? 'scheduled' : 'manual');
     $('to-wait-date').textContent = grace ? `${listed(t).length} inscritos · si no llegan a 4, el torneo se cancelará y borrará de forma automática` : t.startsAt ? date(t.startsAt) : `${listed(t).length} de ${t.capacity} plazas ocupadas`;
     // Condiciones si no hay jugadores suficientes (las mismas que aplica el servidor en core.js).
     const rules = !t.startsAt || t.launchAt || presencial(t) || grace ? ''
@@ -1346,6 +1361,7 @@ function updateClocks() {
       : 'Hacen falta al menos 4 jugadores. Si a la hora de inicio no los hay, se esperan hasta 10 minutos: empieza en cuanto llegue el cuarto y, si no llega, el torneo se cancelará y borrará de forma automática.';
     $('to-wait-rules').textContent = rules;
     $('to-wait-rules').hidden = !rules;
+    $('to-wait-notice').hidden = !rules;
   }
   if (!$('to-registration').hidden && !canJoin(t)) render();
   const playingNow = !!t.me && t.games.some(x => !x.result && !x.bye && (x.white === t.me || x.black === t.me));

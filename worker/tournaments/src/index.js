@@ -568,6 +568,7 @@ export default {
       const askAccounts = async (action, data) => accounts.fetch('https://cuentas/' + action, { method: 'POST', body: JSON.stringify(data) });
       const checkAdmin = () => askAccounts('admin/comprobar', { key: bearer(request), ip: request.headers.get('CF-Connecting-IP') || 'local' });
       // Retos: una conexión en vivo por pestaña; la sesión viaja en el primer mensaje, nunca en la URL.
+      if (path === '/api/retos/jugadores' && request.method === 'GET') return withCors(await env.RETOS.getByName('retos').fetch('https://retos/jugadores'));
       if (path === '/api/retos/socket') {
         requireThat(request.method === 'GET' && request.headers.get('Upgrade')?.toLowerCase() === 'websocket', 'Se necesita una conexión WebSocket.', 426);
         requireThat(origin && allowed.includes(origin), 'Conexión no autorizada.', 403);

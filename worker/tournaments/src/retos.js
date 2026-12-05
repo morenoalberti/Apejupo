@@ -23,19 +23,21 @@ export class ChallengeHub extends DurableObject {
   entries(now = Date.now()) {
     return this.ctx.getWebSockets().map(ws => ({ ws, a: ws.deserializeAttachment() || {} })).filter(({ ws, a }) => {
       const ping = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() || 0;
-      return a.user && now - Math.max(ping, a.seenAt || 0) <= PRESENCE_MS;
+      return ws.readyState === WebSocket.OPEN && a.user && now - Math.max(ping, a.seenAt || 0) <= PRESENCE_MS;
     });
   }
   online(now) { const m = new Map(); for (const { a } of this.entries(now)) m.set(a.user.id, a.user); return m; }
   // Jugadores registrados (cuentas confirmadas), guardados un minuto para no preguntar a las cuentas en cada refresco.
-  async players(now) {
-    if (!this.playerCache || now - this.playerCache.at > 60000) {
+  async players(now, all = false) {
+    const cache = all ? 'allPlayerCache' : 'playerCache';
+    if (!this[cache] || now - this[cache].at > 60000) {
       try {
-        const res = await this.env.ACCOUNTS.getByName('cuentas').fetch('https://cuentas/jugadores', { method: 'POST', body: '{}' });
-        this.playerCache = { at: now, nicks: (await res.json()).nicks || [] };
-      } catch { return this.playerCache?.nicks || []; }
+        const res = await this.env.ACCOUNTS.getByName('cuentas').fetch('https://cuentas/' + (all ? 'usuarios-publicos' : 'jugadores'), { method: 'POST', body: '{}' });
+        if (!res.ok) throw new Error('No se pudo consultar el directorio.');
+        this[cache] = { at: now, nicks: (await res.json()).nicks || [] };
+      } catch (error) { if (this[cache]) return this[cache].nicks; throw error; }
     }
-    return this.playerCache.nicks;
+    return this[cache].nicks;
   }
   send(ws, msg) { try { ws.send(JSON.stringify(msg)); } catch {} }
   toUser(userId, msg, filter = () => true) { for (const { ws, a } of this.entries()) if (a.user.id === userId && filter(ws, a)) this.send(ws, msg); }
@@ -55,6 +57,14 @@ export class ChallengeHub extends DurableObject {
   }
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === '/jugadores' && request.method === 'GET') {
+      try {
+        const now = Date.now(), nicks = await this.players(now, true);
+        const online = new Set([...this.online(now).values()].map(user => key(user.nick)));
+        const players = nicks.map(nick => ({ nick, online: online.has(key(nick)) }));
+        return Response.json({ players, serverNow: now }, { headers: { 'Cache-Control': 'no-store' } });
+      } catch { return Response.json({ error: 'No se pudo consultar la lista de usuarios.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } }); }
+    }
     if (url.pathname !== '/socket') return new Response('No encontrado', { status: 404 });
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('Se necesita WebSocket', { status: 426 });
     if (this.ctx.getWebSockets().length >= 2000) return new Response('Demasiadas conexiones', { status: 429 });
