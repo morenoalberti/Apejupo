@@ -45,6 +45,7 @@ const server = http.createServer((req,res)=>{
       await page.getByRole('button',{name:'Activar voz'}).click();
       assert.equal(await page.evaluate(()=>window.__spoken.length),0,'Activar no reproduce una prueba');
       assert.equal(await page.getByRole('button').isVisible(),false,'La voz activada no ofrece un botón de prueba');
+      assert.equal(await page.locator('#welcome').isVisible(),false,'Con la voz activada desaparece la franja informativa');
       await update(page,state,5000);
       await page.waitForFunction(()=>window.__spoken.length===3);
       const greeting=await page.evaluate(()=>window.__spoken);

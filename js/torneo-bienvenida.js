@@ -85,12 +85,11 @@ export function createTournamentWelcome(root) {
       announce();
     } else {
       text.translate = true;
-      setText(!supported ? 'La bienvenida aparecerá en pantalla cinco segundos antes del inicio.'
-        : ready() ? 'La bienvenida por voz sonará cinco segundos antes del inicio.'
-          : 'Activa la voz para escuchar la bienvenida cinco segundos antes del inicio.');
+      setText('Activa la voz para escuchar la bienvenida cinco segundos antes del inicio.');
     }
     const key = keyOf(t), claimed = attempted.has(key) || stored(key);
     button.hidden = !supported || (failed !== key && (ready() || (imminent && !!claimed)));
+    root.hidden = !imminent && button.hidden;
   }
   button.addEventListener('click', () => {
     activated = true; failed = '';
