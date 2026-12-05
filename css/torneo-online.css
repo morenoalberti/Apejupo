@@ -165,6 +165,8 @@
 .to-countdown span { font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .to-countdown strong { font-family: ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; font-size: 2.1rem; }
 .to-countdown.urgent strong { color: #d64545; }
+.to-welcome { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.to-welcome p { flex: 1 1 220px; margin: 0; font-size: .88rem; }
 .to-round-countdown { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 20px; background: #07122288; pointer-events: none; }
 .to-round-countdown > div { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(100%, 440px); padding: 28px 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--card); color: var(--text); box-shadow: 0 24px 70px #0006; text-align: center; }
 .to-round-countdown span { font-size: clamp(1rem, 3vw, 1.25rem); }

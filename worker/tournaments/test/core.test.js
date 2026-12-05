@@ -38,12 +38,12 @@ test('se puede programar y aplazar sin límite de antelación y sin caducar ante
       const t = tournament(0, { mode, format, duration: 60, startsAt });
       assert.equal(t.startsAt, startsAt);
       assert.equal(t.expiresAt, startsAt + RETENTION_MS);
-      assert.equal(nextAlarm(t, NOW), mode === 'online' ? startsAt : t.expiresAt);
+      assert.equal(nextAlarm(t, NOW), mode === 'online' ? startsAt - 5000 : t.expiresAt);
       const later = startsAt + 90 * 86400000;
       editTournament(t, { ...t, startsAt: later }, NOW);
       assert.equal(t.startsAt, later);
       assert.equal(t.expiresAt, later + RETENTION_MS);
-      assert.equal(nextAlarm(t, NOW), mode === 'online' ? later : t.expiresAt);
+      assert.equal(nextAlarm(t, NOW), mode === 'online' ? later - 5000 : t.expiresAt);
     }
     assert.equal(tournament(0, { mode }).expiresAt, NOW + RETENTION_MS);
     assert.throws(() => tournament(0, { mode, startsAt: 'fecha inválida' }), /fecha/);
@@ -213,14 +213,18 @@ test('retirada pierde la partida actual y excluye de las siguientes rondas', () 
 test('inicio programado: con 4 inscritos empieza; con menos se esperan 10 minutos y se cancela', () => {
   const START = NOW + 120000, GRACE = 10 * 60000;
   const t = tournament(4, { startsAt: START });
-  assert.equal(advance(t, START - 1), false);
+  assert.equal(advance(t, START - 5001), false);
+  assert.equal(advance(t, START - 5000), true);
+  assert.equal(t.launchAt, START); assert.equal(t.status, 'waiting');
   advance(t, START); assert.equal(t.status, 'playing');
   // Con 3 a la hora: sigue esperando; el cuarto que llega dentro del margen lo pone en marcha.
   const late = tournament(3, { startsAt: START });
   assert.equal(advance(late, START), false); assert.equal(late.status, 'waiting');
   assert.equal(nextAlarm(late, START), START + GRACE);
   joinTournament(late, 'Cuarto', 'secret-cuarto', START + 60000);
-  advance(late, START + 60000); assert.equal(late.status, 'playing');
+  advance(late, START + 60000); assert.equal(late.status, 'waiting');
+  assert.equal(late.launchAt, START + 65000);
+  advance(late, START + 65000); assert.equal(late.status, 'playing');
   // A los 10 minutos con 3 o menos: cancelado.
   const few = tournament(3, { startsAt: START });
   assert.equal(advance(few, START + GRACE - 1), false);

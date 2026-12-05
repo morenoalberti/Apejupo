@@ -6,8 +6,10 @@ import { createPrizePanel } from './torneo-premios.js?v=20261119-condiciones';
 import { createTrfPanel } from './torneo-trf.js?v=20261119-trf4';
 import { createFederationPicker } from './selector-federacion.js';
 import { openTournamentShare } from './torneo-compartir.js?v=20261203-copia5';
+import { createTournamentWelcome } from './torneo-bienvenida.js?v=20261205-voz2';
 
 const $ = id => document.getElementById(id);
+const tournamentWelcome = createTournamentWelcome($('to-welcome'));
 const trfPanel = createTrfPanel({ request: trfRequest, lookup: reportRatings });
 const federationPicker = createFederationPicker($('to-trf-federation'), $('to-trf-federation-open'));
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -429,11 +431,11 @@ function connect() {
 function render() {
   const t = state;
   $('to-title').textContent = t.title; $('to-title').translate = false; document.title = t.title + ' · Torneo Apejupo'; // el nombre del torneo no se traduce
-  $('to-subtitle').textContent = presencial(t) ? '' : canJoin(t) && arena(t) && t.status === 'playing' && !t.standings.some(p => p.id === t.me) ? 'El arena está en marcha: únete y empieza a jugar ya.' : t.challenge ? (t.status === 'waiting' ? 'La partida empieza en cuanto los dos tengáis el tablero abierto.' : '') : t.status === 'waiting' ? 'Las inscripciones están abiertas. Reserva tu sitio en el tablero.' : 'Sigue tus partidas, los tableros y la clasificación en directo.';
+  $('to-subtitle').textContent = presencial(t) ? '' : t.launchAt ? 'El torneo empieza en unos segundos. ¡Suerte a todos!' : canJoin(t) && arena(t) && t.status === 'playing' && !t.standings.some(p => p.id === t.me) ? 'El arena está en marcha: únete y empieza a jugar ya.' : t.challenge ? (t.status === 'waiting' ? 'La partida empieza en cuanto los dos tengáis el tablero abierto.' : '') : t.status === 'waiting' ? 'Las inscripciones están abiertas. Reserva tu sitio en el tablero.' : 'Sigue tus partidas, los tableros y la clasificación en directo.';
   $('to-subtitle').hidden = !$('to-subtitle').textContent;
   // Reto: solo el tablero (y el marcador entre los dos) bajo la cabecera de la web.
   document.body.classList.toggle('to-challenge', !!t.challenge);
-  $('to-summary').innerHTML = `<span class="to-status ${t.status}">${esc(t.challenge && t.status === 'waiting' ? 'Esperando al rival' : statuses[t.status])}</span>${modeBadge(t)}<span>${icons.clock}${t.minutes} + ${t.increment}</span><span>${icons.format}${formatLabel(t)}</span>${t.challenge ? '' : `<span>${arena(t) ? 'Emparejamiento continuo' : closed(t) ? 'Todos contra todos' : t.pairing === 'club' ? 'Suizo de club' : 'Sistema Suizo'}</span>`}`
+  $('to-summary').innerHTML = `<span class="to-status ${t.status}">${esc(t.launchAt ? 'A punto de empezar' : t.challenge && t.status === 'waiting' ? 'Esperando al rival' : statuses[t.status])}</span>${modeBadge(t)}<span>${icons.clock}${t.minutes} + ${t.increment}</span><span>${icons.format}${formatLabel(t)}</span>${t.challenge ? '' : `<span>${arena(t) ? 'Emparejamiento continuo' : closed(t) ? 'Todos contra todos' : t.pairing === 'club' ? 'Suizo de club' : 'Sistema Suizo'}</span>`}`
     + (t.status === 'waiting' ? `<span title="Inscritos / plazas">${icons.people}${listed(t).length}/${t.capacity}</span><span>${icons.calendar}${t.startsAt ? esc(date(t.startsAt)) : 'Inicio a cargo del organizador'}</span>${t.locked ? `<span>${icons.lock}Con clave</span>` : ''}` : '');
   document.body.classList.toggle('to-presencial-room', presencial(t));
   placeWaiting(t.status === 'waiting' && !presencial(t));
@@ -475,7 +477,7 @@ function render() {
   const who = p => rich
     ? `<div class="to-st-id">${pzAvatar(p)}<div class="to-st-body"><div class="to-st-name">${pzFlag(p)}<span><span class="to-pt-full">${esc(p.name)}</span><span class="to-pt-short">${esc(shortName(p.name))}</span></span>${!classification.initial && p.id === t.me ? ' <small>(tú)</small>' : ''}${tag(p)}</div></div></div>`
     : `${dot(p)}${esc(p.name)}${p.rating ? ` <small class="to-elo" title="Elo">${p.rating}</small>` : ''}${!classification.initial && p.id === t.me ? ' <small>(tú)</small>' : ''}${tag(p)}${sheet(p)}`;
-  $('to-standings').innerHTML = classification.rows.map((p, i) => `<tr class="${!classification.initial && p.id === t.me ? 'me ' : ''}${t.status === 'finished' && i === 0 ? 'winner' : ''}"><td>${rich && started ? `<span class="to-st-rank">${i + 1}</span>` : i + 1}</td><td>${who(p)}${registering && t.host ? `<button class="to-remove" type="button" data-remove="${p.id}" aria-label="Retirar a ${esc(p.name)}">×</button>` : ''}</td>${rich ? `<td class="to-st-elo-col">${p.rating || ''}</td>` : ''}<td>${rich ? `<span class="to-st-pts">${formatPoints(pointsOf(p))}</span>` : `<strong>${formatPoints(pointsOf(p))}</strong>`}</td>${arena(t) ? `<td>${p.played}</td>` : tbCols.map((k, i) => `<td${i ? ' class="to-tb-col2"' : ''}>${p.tb?.[k] == null ? '–' : k === 'aro' ? (p.tb[k] || '–') : tb(p.tb[k])}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="5" class="muted">Aún no hay inscritos.</td></tr>';
+  $('to-standings').innerHTML = classification.rows.map((p, i) => `<tr class="${!classification.initial && p.id === t.me ? 'me ' : ''}${t.status === 'finished' && i === 0 ? 'winner' : ''}"><td>${rich && started ? `<span class="to-st-rank">${i + 1}</span>` : i + 1}</td><td>${who(p)}${registering && t.host && !t.launchAt ? `<button class="to-remove" type="button" data-remove="${p.id}" aria-label="Retirar a ${esc(p.name)}">×</button>` : ''}</td>${rich ? `<td class="to-st-elo-col">${p.rating || ''}</td>` : ''}<td>${rich ? `<span class="to-st-pts">${formatPoints(pointsOf(p))}</span>` : `<strong>${formatPoints(pointsOf(p))}</strong>`}</td>${arena(t) ? `<td>${p.played}</td>` : tbCols.map((k, i) => `<td${i ? ' class="to-tb-col2"' : ''}>${p.tb?.[k] == null ? '–' : k === 'aro' ? (p.tb[k] || '–') : tb(p.tb[k])}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="5" class="muted">Aún no hay inscritos.</td></tr>';
   if (rich) pzPhotos($('to-standings'));
   $('to-tiebreak').hidden = registering;
   $('to-tiebreak').textContent = arena(t) ? 'Desempates: victorias, menos partidas jugadas y número de sorteo.' : tbKeys.length ? `Desempates: ${tbKeys.map(k => TB[k][0]).join(', ')} y número de sorteo.` : 'Desempate: número de sorteo.';
@@ -530,7 +532,7 @@ function placeWaiting(waiting) {
   else if (waiting) { if (host.parentElement !== $('to-wait-main')) $('to-wait-main').append(host); }
   else if (host.nextElementSibling !== $('to-presencial')) $('to-presencial').before(host);
 }
-function canJoin(t) { return !presencial(t) && !t.challenge && (t.status === 'waiting' || (arena(t) && t.status === 'playing' && Date.now() + offset < t.endsAt)); }
+function canJoin(t) { return !presencial(t) && !t.challenge && !t.launchAt && (t.status === 'waiting' || (arena(t) && t.status === 'playing' && Date.now() + offset < t.endsAt)); }
 // Hoja de resultados, como en Lichess: una cifra por partida; resaltadas las ganadas con Berserk.
 function sheet(p) {
   if (!p.sheet?.length) return '';
@@ -938,12 +940,12 @@ function renderControls() {
   $('to-host').hidden = !showTrf && !canUsePrizes && (!t.host || ended);
   $('to-key-edit').hidden = ended || presencial(t);
   $('to-host-key').hidden = ended || presencial(t);
-  $('to-host-edit').hidden = ended || (t.status !== 'waiting' && !t.editable);
+  $('to-host-edit').hidden = ended || !!t.launchAt || (t.status !== 'waiting' && !t.editable);
   const prizes = $('to-prizes-edit');
   prizes.hidden = !canUsePrizes;
   prizes.disabled = !connected;
   if (prizes.hidden && $('to-prizes-dialog').open) $('to-prizes-dialog').close();
-  $('to-start').hidden = t.status !== 'waiting'; $('to-start').disabled = !connected || t.count < 2;
+  $('to-start').hidden = t.status !== 'waiting'; $('to-start').disabled = !connected || t.count < 2 || !!t.launchAt;
   $('to-cancel').hidden = ended;
   $('to-cancel').disabled = !connected;
   $('to-presencial-reset').disabled = !connected;
@@ -1285,15 +1287,17 @@ function clock(ms) {
 function updateClocks() {
   if (!state) return;
   const now = Date.now() + offset, t = state;
+  tournamentWelcome.update(roomGone ? null : t, connected, now);
   const closing = arenaClosing(t, now);
   if (closing !== lastArenaClosing) { lastArenaClosing = closing; renderWaiting(); }
   const me = t.standings.find(p => p.id === t.me);
+  const starting = t.status === 'waiting' && !!t.launchAt;
   const between = !presencial(t) && !arena(t) && t.status === 'between' && Number.isFinite(t.nextRoundAt);
   const roundCountdown = $('to-round-countdown');
-  roundCountdown.hidden = !between || !connected || roomGone;
-  if (between) {
-    const seconds = Math.max(0, Math.ceil((t.nextRoundAt - now) / 1000));
-    $('to-round-countdown-label').textContent = `${t.challenge ? 'La partida' : 'La ronda'} ${t.round + 1} empieza en`;
+  roundCountdown.hidden = (!between && !starting) || !connected || roomGone;
+  if (between || starting) {
+    const seconds = Math.max(0, Math.ceil(((starting ? t.launchAt : t.nextRoundAt) - now) / 1000));
+    $('to-round-countdown-label').textContent = starting ? 'El torneo empieza en' : `${t.challenge ? 'La partida' : 'La ronda'} ${t.round + 1} empieza en`;
     $('to-round-countdown-value').textContent = seconds;
   }
   // En la sala de espera la cuenta atrás grande ya dice cuándo empieza.
@@ -1317,17 +1321,18 @@ function updateClocks() {
   // «Termina en» va encima de la columna derecha, fuera de la tarjeta del torneo.
   $('to-end-clock').hidden = !counting;
   if (t.status === 'waiting') {
-    const left = t.startsAt ? Math.max(0, t.startsAt - now) : null, s = left === null ? 0 : Math.ceil(left / 1000);
+    const startsAt = t.launchAt || t.startsAt;
+    const left = startsAt ? Math.max(0, startsAt - now) : null, s = left === null ? 0 : Math.ceil(left / 1000);
     const remaining = `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')} min ${String(s % 60).padStart(2, '0')} s`;
     // Pasada la hora sin 4 inscritos: se espera hasta 10 minutos a que lleguen; si no, se cancela.
-    const grace = t.startsAt && !presencial(t) && now >= t.startsAt, g = grace ? Math.max(0, Math.ceil((t.startsAt + 600000 - now) / 1000)) : 0;
-    $('to-wait-label').textContent = grace ? 'Esperando jugadores: hacen falta 4' : t.startsAt ? 'El torneo empieza en' : 'El torneo empezará';
-    $('to-wait-clock').textContent = grace ? `${String(Math.floor(g / 60)).padStart(2, '0')}:${String(g % 60).padStart(2, '0')}` : t.startsAt ? remaining : 'cuando lo decida el organizador';
+    const grace = !t.launchAt && t.startsAt && !presencial(t) && now >= t.startsAt, g = grace ? Math.max(0, Math.ceil((t.startsAt + 600000 - now) / 1000)) : 0;
+    $('to-wait-label').textContent = grace ? 'Esperando jugadores: hacen falta 4' : startsAt ? 'El torneo empieza en' : 'El torneo empezará';
+    $('to-wait-clock').textContent = t.launchAt ? `${s} s` : grace ? `${String(Math.floor(g / 60)).padStart(2, '0')}:${String(g % 60).padStart(2, '0')}` : t.startsAt ? remaining : 'cuando lo decida el organizador';
     $('to-wait-clock').classList.toggle('to-wait-hours', !!t.startsAt && !grace);
     $('to-wait-clock').classList.toggle('to-wait-manual', !t.startsAt);
     $('to-wait-date').textContent = grace ? `${listed(t).length} inscritos · si no llegan a 4, el torneo se cancelará y borrará de forma automática` : t.startsAt ? date(t.startsAt) : `${listed(t).length} de ${t.capacity} plazas ocupadas`;
     // Condiciones si no hay jugadores suficientes (las mismas que aplica el servidor en core.js).
-    const rules = !t.startsAt || presencial(t) || grace ? ''
+    const rules = !t.startsAt || t.launchAt || presencial(t) || grace ? ''
       : t.challenge ? 'Si a la hora de inicio no están inscritos los dos jugadores, se cancelará y borrará de forma automática.'
       : 'Hacen falta al menos 4 jugadores. Si a la hora de inicio no los hay, se esperan hasta 10 minutos: empieza en cuanto llegue el cuarto y, si no llega, el torneo se cancelará y borrará de forma automática.';
     $('to-wait-rules').textContent = rules;
@@ -1676,7 +1681,7 @@ $('to-join-form').addEventListener('submit', async event => {
   finally { button.disabled = !connected; }
 });
 $('to-start').addEventListener('click', async () => {
-  if (await confirmAction('Empezar torneo', presencial(state) ? `Se cerrarán las inscripciones y se generará la primera ronda para ${state.count} jugadores. Las partidas se juegan en los tableros del club.` : arena(state) ? `Se cerrarán las inscripciones y empezará la cuenta atrás de ${duration(state.duration)}. Se emparejará a los jugadores que tengan la página abierta.` : `Se cerrarán las inscripciones y arrancarán los relojes de ${state.count} jugadores. Las rondas se ajustarán al número de inscritos.`, false)) { message(''); send({ type: 'start' }); }
+  if (await confirmAction('Empezar torneo', presencial(state) ? `Se cerrarán las inscripciones y se generará la primera ronda para ${state.count} jugadores. Las partidas se juegan en los tableros del club.` : arena(state) ? `Se cerrarán las inscripciones y sonará la bienvenida. El torneo empezará dentro de 5 segundos y durará ${duration(state.duration)}. Se emparejará a los jugadores que tengan la página abierta.` : `Se cerrarán las inscripciones y sonará la bienvenida. Dentro de 5 segundos arrancarán los relojes de ${state.count} jugadores. Las rondas se ajustarán al número de inscritos.`, false)) { message(''); send({ type: 'start' }); }
 });
 // ——— Inscripción presencial: buscador FIDE/FADA, lista pegada, QR y solicitudes ———
 const pzSvg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;

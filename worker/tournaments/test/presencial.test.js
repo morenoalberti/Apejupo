@@ -91,6 +91,7 @@ test('Round-Robin recupera una pausa guardada por la versión anterior y salta r
   const online = createTournament({ ...input, mode: 'online', format: 'closed' }, 'b'.repeat(24), 'host', NOW);
   for (let i = 0; i < 4; i++) joinTournament(online, 'Online ' + i, 'hash-' + i, NOW);
   act(online, null, true, { type: 'start' }, NOW);
+  advance(online, NOW + 5000);
   for (const g of online.games) act(online, g.white, false, { type: 'resign', game: g.id }, NOW);
   assert.equal(online.status, 'between'); assert.equal(online.round, 1); assert.ok(online.nextRoundAt > NOW);
 });

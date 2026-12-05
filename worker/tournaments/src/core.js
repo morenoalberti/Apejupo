@@ -7,6 +7,7 @@ export { gamesPerTable, validResults, whiteScore };
 // Comprobado con la prueba de carga: 128 jugadores y 32 espectadores sin retrasos apreciables.
 export const MAX_PLAYERS = 128;
 export const BREAK_MS = 30000;
+export const WELCOME_MS = 5000;
 // Match entre dos (reto a varias partidas): pausa corta entre una partida y la siguiente.
 export const MATCH_BREAK_MS = 10000;
 export const RETENTION_MS = 30 * 86400000;
@@ -112,6 +113,7 @@ export function createTournament(input, id, hostHash, now = Date.now()) {
 
 // Editar antes de empezar: se valida igual que al crear y se conservan inscritos y fechas internas.
 export function editTournament(t, input, now = Date.now()) {
+  requireThat(!t.launchAt, 'El torneo está a punto de empezar: no se puede editar.', 409);
   // Un presencial emparejado sin ningún resultado anotado aún no se está jugando: se puede editar.
   const paired = canChangeInitialRoster(t);
   requireThat(t.status === 'waiting' || paired, 'El torneo ya ha empezado: no se puede editar.', 409);
@@ -386,6 +388,7 @@ export function requestPresencial(t, input, playerHash, now = Date.now(), accoun
 }
 
 export function joinTournament(t, name, playerHash, now = Date.now(), key = '', account = null, organizer = false) {
+  requireThat(!t.launchAt, 'Las inscripciones están cerradas: el torneo empieza en unos segundos.');
   requireThat(!isPresencial(t) || organizer, 'En un torneo presencial, el organizador inscribe a los jugadores.', 403);
   const existing = t.players.find(p => p.hash === playerHash);
   if (existing) return existing;
@@ -450,9 +453,15 @@ export function beginRound(t, now) {
     t.games.push(g);
   }
 }
+export function prepareTournamentStart(t, now = Date.now(), minimum = 2) {
+  requireThat(t.status === 'waiting' && !t.launchAt, 'El torneo ya ha comenzado o está a punto de empezar.');
+  requireThat(t.players.filter(p => p.active && !p.paused).length >= minimum, `Se necesitan al menos ${minimum} jugadores.`);
+  t.launchAt = now + WELCOME_MS; t.launchMinimum = minimum; t.notice = '';
+}
 export function startTournament(t, now = Date.now()) {
   requireThat(t.status === 'waiting', 'El torneo ya ha comenzado.');
   requireThat(t.players.length >= 2, 'Se necesitan al menos dos jugadores.');
+  delete t.launchAt; delete t.launchMinimum;
   delete t.requests; // las solicitudes sin aprobar se quedan fuera al empezar
   const n = t.players.length;
   // Se conserva la configuración del suizo por si se borran las rondas y se reabre la inscripción.
@@ -565,6 +574,14 @@ export function expireGames(t, now = Date.now()) {
 }
 export function advance(t, now = Date.now()) {
   let changed = expireGames(t, now);
+  if (t.status === 'waiting' && t.launchAt) {
+    if (now < t.launchAt) return changed;
+    const minimum = t.launchMinimum || 2;
+    delete t.launchAt; delete t.launchMinimum;
+    if (t.players.filter(p => p.active && !p.paused).length >= minimum) startTournament(t, now);
+    else t.notice = `Inicio aplazado: hacen falta al menos ${minimum} jugadores. La inscripción vuelve a estar abierta.`;
+    return true;
+  }
   // Recupera también los Round-Robin que quedaron entre rondas antes de este cambio.
   if (isPresencial(t) && isClosed(t) && ['playing', 'between'].includes(t.status)) {
     const round = t.round, status = t.status;
@@ -577,8 +594,14 @@ export function advance(t, now = Date.now()) {
     if (t.players.length >= 2) startTournament(t, now);
     else { t.status = 'cancelled'; t.notice = 'Cancelado: no se alcanzaron dos inscritos.'; t.finishedAt = now; t.autoCancelled = true; t.expiresAt = now; }
     changed = true;
-  } else if (!isPresencial(t) && t.status === 'waiting' && t.startsAt && now >= t.startsAt) {
-    if (t.players.filter(p => !p.paused).length >= MIN_SCHEDULED_PLAYERS) { startTournament(t, now); changed = true; }
+  } else if (!isPresencial(t) && t.status === 'waiting' && t.startsAt && now >= t.startsAt - WELCOME_MS) {
+    if (t.players.filter(p => !p.paused).length >= MIN_SCHEDULED_PLAYERS) {
+      // Una fecha compartida para todos: a la hora prevista si ya hay inscritos,
+      // o cinco segundos después de que llegue el cuarto si se ha retrasado.
+      prepareTournamentStart(t, now, MIN_SCHEDULED_PLAYERS);
+      t.launchAt = Math.max(t.startsAt, t.launchAt);
+      changed = true;
+    }
     else if (now >= t.startsAt + START_GRACE_MS) {
       t.status = 'cancelled'; t.finishedAt = now; changed = true;
       t.notice = `Cancelado: a los 10 minutos de la hora de inicio no había al menos ${MIN_SCHEDULED_PLAYERS} inscritos.`;
@@ -594,7 +617,10 @@ export function advance(t, now = Date.now()) {
 export const MIN_SCHEDULED_PLAYERS = 4, START_GRACE_MS = 10 * 60000;
 export function nextAlarm(t, now = Date.now()) {
   const times = [t.expiresAt];
-  if (!isPresencial(t) && t.status === 'waiting' && t.startsAt) times.push(now < t.startsAt || t.challenge ? t.startsAt : t.startsAt + START_GRACE_MS);
+  if (t.status === 'waiting' && t.launchAt) times.push(t.launchAt);
+  else if (!isPresencial(t) && t.status === 'waiting' && t.startsAt) {
+    times.push(t.challenge ? t.startsAt : now < t.startsAt - WELCOME_MS ? t.startsAt - WELCOME_MS : now < t.startsAt ? t.startsAt : t.startsAt + START_GRACE_MS);
+  }
   if (t.status === 'between' && t.nextRoundAt) times.push(t.nextRoundAt);
   if (isArena(t) && t.status === 'playing') {
     if (t.endsAt > now) times.push(t.endsAt);
@@ -718,12 +744,17 @@ export function act(t, playerId, host, action, now = Date.now()) {
     }
     return;
   }
-  if (action.type === 'start') { requireThat(host, 'Solo el organizador puede iniciar el torneo.', 403); startTournament(t, now); return; }
+  if (action.type === 'start') {
+    requireThat(host, 'Solo el organizador puede iniciar el torneo.', 403);
+    if (isPresencial(t) || t.challenge) startTournament(t, now);
+    else prepareTournamentStart(t, now);
+    return;
+  }
   if (action.type === 'cancel') {
     requireThat(host, 'Solo el organizador puede cancelar el torneo.', 403);
     requireThat(!['finished', 'cancelled'].includes(t.status), 'El torneo ya ha terminado.');
     for (const g of t.games) if (!g.result) endGame(g, '1/2-1/2', 'Torneo cancelado', now);
-    t.status = 'cancelled'; t.finishedAt = now; t.nextRoundAt = null; t.notice = 'El organizador ha cancelado el torneo.'; return;
+    t.status = 'cancelled'; t.finishedAt = now; t.nextRoundAt = null; delete t.launchAt; delete t.launchMinimum; t.notice = 'El organizador ha cancelado el torneo.'; return;
   }
   if (action.type === 'join-key') {
     requireThat(host, 'Solo el organizador puede cambiar la clave.', 403);
@@ -731,6 +762,7 @@ export function act(t, playerId, host, action, now = Date.now()) {
     t.joinKey = cleanJoinKey(action.key); return;
   }
   if (action.type === 'remove') {
+    requireThat(!t.launchAt, 'El torneo está a punto de empezar.');
     const initialRoster = canChangeInitialRoster(t);
     requireThat(host && (t.status === 'waiting' || initialRoster), 'Solo se pueden quitar inscritos antes de anotar resultados.', 403);
     requireThat(t.players.some(p => p.id === action.playerId), 'No se encuentra a ese jugador.', 404);
@@ -806,7 +838,7 @@ export function summary(t) {
     minutes: t.minutes, increment: t.increment,
     rounds: t.rounds, round: t.round, capacity: t.capacity, count: t.players.length,
     // Inscritos que se muestran: sin los que han salido del torneo (al terminar, todos).
-    listed: t.status === 'finished' ? t.players.length : t.players.filter(p => !p.paused).length, startsAt: t.startsAt, createdAt: t.createdAt, locked: !!t.joinKey,
+    listed: t.status === 'finished' ? t.players.length : t.players.filter(p => !p.paused).length, startsAt: t.startsAt, launchAt: t.launchAt || null, createdAt: t.createdAt, locked: !!t.joinKey,
     pairing: t.pairing || null, challenge: !!t.challenge, tiebreaks: tiebreaksOf(t), scoring: scoringOf(t), duel: t.challenge ? duelScore(t) : null,
     // Presencial emparejado pero sin resultados: aún se puede editar.
     editable: canChangeInitialRoster(t) };
