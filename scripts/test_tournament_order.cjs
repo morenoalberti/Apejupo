@@ -86,7 +86,7 @@ const server = http.createServer((req, res) => {
       await page.screenshot({ path: path.join(root, `build/torneos-orden-qa/listado-${width}.png`), fullPage: true });
       events = full; await page.locator('#to-refresh').click();
       await page.waitForFunction(() => document.querySelectorAll('.to-event').length === 8);
-      assert.deepEqual(await displayed(), ['Torneo d', 'Torneo e', 'Torneo c', 'Torneo a', 'Torneo b', 'Torneo 9', 'Torneo f', 'Torneo 7']);
+      assert.deepEqual(await displayed(), ['Torneo d', 'Torneo e', 'Torneo c', 'Torneo a', 'Torneo b', 'Torneo 9', 'Torneo 7', 'Torneo f']);
       // Editar la fecha y actualizar debe volver a ordenar el listado.
       events = full.map(t => t.id.startsWith('a') ? { ...t, startsAt: Date.parse('2026-12-03T08:00:00+01:00') } : t);
       await page.locator('#to-refresh').click();
@@ -112,6 +112,15 @@ const server = http.createServer((req, res) => {
       await page.waitForFunction(() => document.querySelectorAll('#to-events .to-event').length === 0 && !document.getElementById('to-finished').hidden);
       assert.equal(await page.locator('#to-finished-events .to-event').count(), 1);
       await page.waitForFunction(() => document.querySelector('#to-finished-events .to-ev-date')?.textContent === '2 dic 2026');
+      // La fecha recuperada de un torneo manual también determina su posición.
+      events = [{ ...sample[2], startsAt: null, finishedAt: null, createdAt: Date.parse('2026-12-05T12:00:00+01:00') }, event('6', '2026-12-03T21:00:00+01:00', 'finished')];
+      await page.locator('#to-refresh').click();
+      await page.waitForFunction(() => document.querySelectorAll('#to-finished-events .to-event').length === 2 && document.querySelector('#to-finished-events [data-tournament-id^="f"] .to-ev-date')?.textContent === '2 dic 2026');
+      assert.deepEqual(await page.locator('#to-finished-events h3').allTextContents(), ['Torneo 6', 'Torneo f']);
+      events = [{ ...sample[2], startsAt: null, finishedAt: Date.parse('2026-12-04T22:00:00+01:00') }, event('6', '2026-12-03T21:00:00+01:00', 'finished')];
+      await page.locator('#to-refresh').click();
+      await page.waitForFunction(() => document.querySelector('#to-finished-events .to-ev-date')?.textContent === '4 dic 2026');
+      assert.deepEqual(await page.locator('#to-finished-events h3').allTextContents(), ['Torneo f', 'Torneo 6']);
       events = []; await page.locator('#to-refresh').click();
       await page.waitForFunction(() => document.getElementById('to-finished').hidden);
       assert.equal(await page.locator('.to-event').count(), 0);

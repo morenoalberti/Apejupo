@@ -183,6 +183,10 @@ async function loadFinishedDates(tournaments) {
       if (strip && !strip.querySelector('.to-ev-date')) strip.insertAdjacentHTML('beforeend', finishedDate(t));
     } catch { /* Si la sala no responde, no se inventa una fecha de juego. */ }
   }));
+  // La fecha de los torneos manuales puede llegar después del primer dibujo.
+  const container = $('to-finished-events'), cards = [...container.children];
+  const ordered = [...cards].sort((a, b) => compareTournamentDates(lobby.get(a.dataset.tournamentId), lobby.get(b.dataset.tournamentId)));
+  if (ordered.some((card, i) => card !== cards[i])) container.append(...ordered);
 }
 function name(id) { return state?.standings.find(p => p.id === id)?.name || 'Jugador'; }
 // ELO del jugador (las cuentas; los invitados no tienen) y nombre con el ELO detrás, para los tableros.
@@ -300,6 +304,17 @@ function rhythm(t) {
   const est = t.minutes + t.increment * 40 / 60;
   return est < 3 ? { name: 'Bala', icon: 'bullet' } : est < 8 ? { name: 'Blitz', icon: 'bolt' } : est < 25 ? { name: 'Rápidas', icon: 'rabbit' } : { name: 'Clásicas', icon: 'turtle' };
 }
+function compareTournamentDates(a, b) {
+  const ended = t => ['finished', 'cancelled'].includes(t.status);
+  const valid = value => Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0;
+  const endedA = ended(a), endedB = ended(b);
+  if (endedA !== endedB) return Number(endedA) - Number(endedB);
+  if (endedA) {
+    const date = t => valid(t.startsAt) || valid(t.finishedAt) || valid(t.createdAt);
+    return date(b) - date(a);
+  }
+  return (valid(a.startsAt) || Infinity) - (valid(b.startsAt) || Infinity) || 0;
+}
 async function loadLobby() {
   if (!API) {
     $('to-finished').hidden = true;
@@ -313,16 +328,8 @@ async function loadLobby() {
   try {
     const [data, admin] = await Promise.all([request('/api/tournaments', { key: session() }).then(res => res.json()), checkTournamentAdmin()]);
     const { keyRequired } = data;
-    // Primero la fecha de juego más próxima; sin fecha después de los programados
-    // y torneos terminados al final. A igual fecha se conserva el orden recibido.
-    const tournaments = [...data.tournaments].sort((a, b) => {
-      const endedA = ['finished', 'cancelled'].includes(a.status);
-      const endedB = ['finished', 'cancelled'].includes(b.status);
-      const startA = Number(a.startsAt), startB = Number(b.startsAt);
-      const dateA = Number.isFinite(startA) && startA > 0 ? startA : Infinity;
-      const dateB = Number.isFinite(startB) && startB > 0 ? startB : Infinity;
-      return Number(endedA) - Number(endedB) || dateA - dateB || 0;
-    });
+    // Próximos: primero la fecha más cercana. Finalizados: del más moderno al más antiguo.
+    const tournaments = [...data.tournaments].sort(compareTournamentDates);
     tournamentAdmin = admin;
     const finished = tournaments.filter(t => ['finished', 'cancelled'].includes(t.status));
     const active = tournaments.filter(t => !['finished', 'cancelled'].includes(t.status));
@@ -404,9 +411,11 @@ function connect() {
     render();
     if (reopened && next.host) requestAnimationFrame(() => $('to-presencial').scrollIntoView({ behavior: 'smooth', block: 'start' }));
     playPremove();
-    if (next.me && (changedRound || oldMe !== next.me)) {
-      const mine = next.games.find(g => !g.bye && (arena(next) ? !g.result : g.round === next.round) && (g.white === next.me || g.black === next.me));
-      if (mine && mine.id !== next.game?.id) { watch(mine.id); if (!mine.result) newGameAlert(); }
+    if (next.me) {
+      // En doble vuelta, la revancha pertenece a la misma ronda. Tras reconectar,
+      // elegir la primera partida devolvía al tablero terminado y ocultaba la revancha.
+      const mine = [...next.games].reverse().find(g => !g.bye && (arena(next) ? !g.result : g.round === next.round) && (g.white === next.me || g.black === next.me));
+      if (mine && mine.id !== next.game?.id && (changedRound || oldMe !== next.me || !mine.result)) { watch(mine.id); if (!mine.result) newGameAlert(); }
     }
   };
   ws.onclose = event => {
