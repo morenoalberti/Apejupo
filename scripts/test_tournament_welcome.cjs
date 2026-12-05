@@ -45,9 +45,10 @@ const server = http.createServer((req,res)=>{
       await page.getByRole('button',{name:'Activar voz'}).click();
       await page.waitForFunction(()=>window.__spoken.length===3);
       const preview=await page.evaluate(()=>window.__spoken);
-      assert.deepEqual(preview.map(u=>u.text),['Bienvenidos todos al Abierto de Apejupo II.','El torneo empezará en unos segundos.','Suerte a todos.'],'Probar voz reproduce la bienvenida completa');
-      assert.ok(preview[1].at-preview[0].at>=700,'Pausa real después del nombre');
-      assert.ok(preview[2].at-preview[1].at>=600,'Pausa real antes de desear suerte');
+      assert.deepEqual(preview.map(u=>u.text),['Bienvenidos todos al Abierto de Apejupo II.','El torneo comenzará en unos segundos.','Suerte a todos.'],'Probar voz reproduce la bienvenida completa');
+      assert.ok(preview[1].at-preview[0].at>=375,'Pausa de 0,4 segundos después del nombre');
+      assert.ok(preview[2].at-preview[1].at>=375,'Pausa de 0,4 segundos antes de desear suerte');
+      assert.equal(preview[1].rate,1.05,'La frase del inicio no alarga las palabras');
       await page.evaluate(()=>window.__spoken=[]);
       await update(page,state,5000);
       await page.waitForFunction(()=>window.__spoken.length===3);

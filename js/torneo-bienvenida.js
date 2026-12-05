@@ -8,8 +8,8 @@ export function createTournamentWelcome(root) {
   const owner = `${Date.now()}:${Math.random()}`;
   const target = t => t?.launchAt || t?.startsAt;
   const keyOf = t => `apejupoBienvenida:${t.id}:${target(t)}`;
-  const greeting = t => `Bienvenidos todos al ${t.title}, el torneo empezará en unos segundos, suerte a todos`;
-  const partsOf = t => [`Bienvenidos todos al ${t.title}.`, 'El torneo empezará en unos segundos.', 'Suerte a todos.'];
+  const greeting = t => `Bienvenidos todos al ${t.title}, el torneo comenzará en unos segundos, suerte a todos`;
+  const partsOf = t => [`Bienvenidos todos al ${t.title}.`, 'El torneo comenzará en unos segundos.', 'Suerte a todos.'];
   const eligible = t => t && !t.challenge && t.mode !== 'presencial' && t.status === 'waiting';
   const ready = () => activated || navigator.userActivation?.hasBeenActive;
   const stored = key => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -32,14 +32,14 @@ export function createTournamentWelcome(root) {
   function playPart(run) {
     if (speechRun !== run) return;
     const u = new SpeechSynthesisUtterance(run.parts[run.index]);
-    u.voice = run.voice; u.lang = 'es-ES'; u.rate = .92; u.pitch = 1; u.volume = 1;
+    u.voice = run.voice; u.lang = 'es-ES'; u.rate = run.index === 1 ? 1.05 : .92; u.pitch = 1; u.volume = 1;
     u.onstart = () => { if (speechRun === run) { activated = true; failed = ''; if (run.key) button.hidden = true; } };
     u.onend = () => {
       if (speechRun !== run) return;
       utterance = null; run.index++;
       if (run.index === run.parts.length) { speechRun = null; return; }
       // Silencios reales: no dependen de cómo interprete las comas cada voz.
-      run.timer = setTimeout(() => playPart(run), run.index === 1 ? 750 : 650);
+      run.timer = setTimeout(() => playPart(run), 400);
     };
     u.onerror = () => {
       if (speechRun !== run) return;
