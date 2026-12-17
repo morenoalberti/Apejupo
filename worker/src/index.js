@@ -31,7 +31,10 @@ async function chesscom() {
 // Canales de ajedrez de YouTube por idioma (retransmisiones.html). Es una lista de canales, no de torneos:
 // cuando cualquiera de ellos emite en directo, sale solo. Chess.com no marca sus emisiones en español en su lista de eventos.
 const YT_DIRECTOS = {
-  es: [["UC3Pi-wg_YPjnd3RSEDQ2V8w", "Chess.com ES"], ["UCMwCtnXmU8LSxaSJV-TLedQ", "Ajedrezconzeta"], ["UC9AHJ5HBjQpcUbgKA-PMZKg", "Cálculo letal"]],
+  es: [["UC3Pi-wg_YPjnd3RSEDQ2V8w", "Chess.com ES"], ["UCTzRQxC3i7GOT4jtiTq4e0w", "Chess.com Eventos en Español"],
+       ["UCja7EBIlv6EVTZ8olt_IR8A", "Maestro Luisón"], ["UCSXyKzNEIDVXnvWRcrwTBTg", "Ajedrez con Miguelito"],
+       ["UC8Qy2QszaX9rZf9IUAPrngA", "GM Spider Ibarra"], ["UCyXPeJgcUAnyvqHhXClVu5g", "Rey Enigma"],
+       ["UChYUSBLmIMhRpujm4rsvN9g", "Sissa Chess"], ["UC9AHJ5HBjQpcUbgKA-PMZKg", "Cálculo letal"]],
   en: [["UC5kS0l76kC0xOzMPtOmSFGw", "Chess.com"], ["UC9B47GnzCRFHTT1BIBWvStQ", "FIDE chess"], ["UCfzie26GjWKx46MXXE5P36A", "ChessBase India"],
        ["UCr6RfQga70yMM9-nuzAYTsA", "Lichess"], ["UCQHX6ViZmPsWiYSFAyS0a3Q", "GothamChess"], ["UCX_tAmRRY4yniFKRMZ4h1hg", "Norway Chess"]],
 };
