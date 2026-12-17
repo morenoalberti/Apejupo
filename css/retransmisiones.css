@@ -1,0 +1,20 @@
+/* Retransmisiones en directo: mismo reproductor y mosaico que «Canal de YouTube» (canal-youtube.css), con unos añadidos. */
+.rt-logo { background: #e5393514; color: #ff5a4f; }
+.rt-bar { display: flex; align-items: center; gap: 10px; }
+.rt-reload { display: inline-grid; place-items: center; width: 40px; height: 40px; margin: 18px 0 12px; padding: 0; border-radius: 10px; }
+/* Twitch y Kick ponen su propia barra: aquí el reproductor va entero, sin recortar como el de YouTube del canal. */
+.rt-player iframe { top: 0; height: 100%; }
+.rt-vacio { margin: 0; padding: 20px; text-align: center; }
+.rt-now { margin: 10px 0 0; font-weight: 600; }
+.rt-now[hidden], #rt-open[hidden], #rt-up-sec[hidden] { display: none; }
+.rt-sin { display: grid; place-items: center; background: linear-gradient(135deg, #1b2a45, #0e1729); }
+.rt-sin::before { content: "♞"; font-size: 3rem; color: #ffffff30; }
+.rt-live { position: absolute; left: 6px; top: 6px; padding: 1px 6px; border-radius: 5px; background: #e53935; color: #fff; font-size: .7rem; font-weight: 700; letter-spacing: .02em; }
+.rt-plat { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: 5px; background: #000c; color: #fff; font-size: .72rem; font-weight: 600; }
+.rt-up { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rt-up li { display: grid; grid-template-columns: 11rem 1fr auto; gap: 12px; align-items: baseline; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; }
+.rt-up time { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.rt-up small { color: var(--muted); }
+@media (max-width: 600px) { .rt-up li { grid-template-columns: 1fr; gap: 2px; } }
+/* Banderas del submenú «Retransmisiones en directo» */
+.site-header nav .rt-flag { flex: none; border-radius: 2px; }

@@ -19,3 +19,11 @@ test('YouTube: antigüedad abreviada en palabras', () => {
   assert.equal(expandAgo('hace 1 a'), 'hace 1 año');
   assert.equal(expandAgo('hace 5 d'), 'hace 5 días');
 });
+
+test('YouTube: visitas de cada vídeo', () => {
+  const v = { lockupViewModel: { contentId: 'Y6sNBajQZKE', contentType: 'LOCKUP_CONTENT_TYPE_VIDEO', metadata: { lockupMetadataViewModel: { title: { content: 'Petrov' }, metadata: { contentMetadataViewModel: { metadataRows: [{ metadataParts: [{ text: { content: '1,4 K' }, accessibilityLabel: '1,4 mil visualizaciones' }, { text: { content: 'hace 1 d' } }] }] } } } } } };
+  const html = '<script>var ytInitialData = ' + JSON.stringify({ contents: [v] }) + ';</script>';
+  assert.deepEqual(parsePlaylist(html), [{ id: 'Y6sNBajQZKE', title: 'Petrov', length: '', ago: 'hace 1 día', viewsText: '1,4 mil visualizaciones' }]);
+  const xml = '<feed><entry><yt:videoId>Y6sNBajQZKE</yt:videoId><title>Petrov</title><published>2026-12-16T16:00:00+00:00</published><media:group><media:community><media:statistics views="1427"/></media:community></media:group></entry></feed>';
+  assert.equal(parseFeed(xml)[0].views, 1427);
+});

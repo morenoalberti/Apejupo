@@ -28,9 +28,12 @@ export function parsePlaylist(html) {
         seen.add(v.contentId);
         const length = (JSON.stringify(v.contentImage || {}).match(/"text":"(\d{1,2}(?::\d{2}){1,2})"/) || [])[1] || '';
         // Antigüedad que muestra YouTube («hace 1 m»): sirve cuando no se puede leer la fecha exacta.
-        const parts = (v.metadata?.lockupMetadataViewModel?.metadata?.contentMetadataViewModel?.metadataRows || []).flatMap(r => (r.metadataParts || []).map(p => p.text?.content || ''));
+        const meta = (v.metadata?.lockupMetadataViewModel?.metadata?.contentMetadataViewModel?.metadataRows || []).flatMap(r => r.metadataParts || []);
+        const parts = meta.map(p => p.text?.content || '');
         const ago = expandAgo(parts.find(t => /^hace\s/i.test(t)) || '');
-        out.push({ id: v.contentId, title: v.metadata?.lockupMetadataViewModel?.title?.content || '', length, ...(ago ? { ago } : {}) });
+        // Visitas como las escribe YouTube («1,4 mil visualizaciones»); la cifra exacta, si la hay, sale del resumen RSS.
+        const viewsText = (meta.map(p => p.accessibilityLabel || p.text?.content || '').find(t => /visualizaci|views/i.test(t)) || '').trim();
+        out.push({ id: v.contentId, title: v.metadata?.lockupMetadataViewModel?.title?.content || '', length, ...(ago ? { ago } : {}), ...(viewsText ? { viewsText } : {}) });
       }
       return;
     }
@@ -45,19 +48,21 @@ export function parseFeed(xml) {
     const id = (entry.match(/<yt:videoId>([\w-]{11})<\/yt:videoId>/) || [])[1];
     if (!id) continue;
     const title = ((entry.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-    out.push({ id, title, published: (entry.match(/<published>([^<]+)<\/published>/) || [])[1] || null });
+    const views = (entry.match(/<media:statistics views="(\d+)"/) || [])[1];
+    out.push({ id, title, published: (entry.match(/<published>([^<]+)<\/published>/) || [])[1] || null, ...(views ? { views: +views } : {}) });
   }
   return out;
 }
 export async function youtubeVideos() {
-  const cache = caches.default, key = new Request('https://cache.apejupo/youtube/v3/' + YT_CHANNEL);
+  const cache = caches.default, key = new Request('https://cache.apejupo/youtube/v4/' + YT_CHANNEL);
   const hit = await cache.match(key); if (hit) return hit;
   const [list, feed] = await Promise.all([
     fetch(`https://www.youtube.com/playlist?list=${UPLOADS}`, { headers: HEADERS }).then(r => r.ok ? r.text() : '').then(parsePlaylist).catch(() => []),
     fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${YT_CHANNEL}`, { headers: HEADERS }).then(r => r.ok ? r.text() : '').then(parseFeed).catch(() => [])
   ]);
-  const dates = new Map(feed.map(v => [v.id, v.published]));
-  const videos = (list.length ? list : feed).map(v => ({ id: v.id, title: v.title, length: v.length || '', published: dates.get(v.id) || v.published || null, ...(v.ago ? { ago: v.ago } : {}) }));
+  const dates = new Map(feed.map(v => [v.id, v.published])), views = new Map(feed.filter(v => v.views != null).map(v => [v.id, v.views]));
+  const videos = (list.length ? list : feed).map(v => ({ id: v.id, title: v.title, length: v.length || '', published: dates.get(v.id) || v.published || null, ...(v.ago ? { ago: v.ago } : {}),
+    ...(views.has(v.id) ? { views: views.get(v.id) } : v.viewsText ? { viewsText: v.viewsText } : {}) }));
   // El resumen solo trae la fecha de los 15 últimos: la de los demás se lee en la página de cada vídeo.
   await Promise.all(videos.filter(v => !v.published).slice(0, 40).map(async v => {
     try {

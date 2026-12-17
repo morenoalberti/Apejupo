@@ -91,12 +91,17 @@
 
   // ---- Todos los vídeos del canal ----
   function fecha(iso) { return iso ? new Intl.DateTimeFormat("es", { day: "numeric", month: "short", year: "numeric" }).format(new Date(iso)).replace(".", "") : ""; }
+  // Visitas: la cifra exacta (los vídeos más recientes) o como la escribe YouTube («1,4 mil visualizaciones»)
+  function visitas(v) {
+    if (typeof v.views === "number") return new Intl.NumberFormat("es", { useGrouping: "always" }).format(v.views) + (v.views === 1 ? " visualización" : " visualizaciones");
+    return v.viewsText ? esc(v.viewsText) : "";
+  }
   function tarjeta(v, i) {
     return '<button type="button" class="yt-v" data-i="' + i + '">'
       + '<span class="yt-thumb"><img src="https://i.ytimg.com/vi/' + encodeURIComponent(v.id) + '/mqdefault.jpg" alt="" loading="lazy" width="320" height="180">'
       + (v.length ? '<span class="yt-len">' + esc(v.length) + "</span>" : "") + '<span class="yt-play" aria-hidden="true"></span></span>'
       + '<span class="yt-title">' + esc(v.title) + "</span>"
-      + (v.published ? '<span class="yt-date">' + fecha(v.published) + "</span>" : v.ago ? '<span class="yt-date">' + esc(v.ago) + "</span>" : "") + "</button>"; // sin fecha exacta: «hace 1 mes»
+      + '<span class="yt-date">' + [visitas(v), v.published ? fecha(v.published) : v.ago ? esc(v.ago) : ""].filter(Boolean).join(" · ") + "</span></button>"; // sin fecha exacta: «hace 1 mes»
   }
   fetch(API + "/api/tournaments/youtube", { signal: AbortSignal.timeout(window.APEJUPO_TORNEOS_TIMEOUT || 15000) })
     .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
