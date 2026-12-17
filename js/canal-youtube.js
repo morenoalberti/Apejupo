@@ -109,12 +109,37 @@
       if (!d.videos || !d.videos.length) throw new Error();
       videos = d.videos;
       if (grid) {
-        grid.innerHTML = videos.map(tarjeta).join("");
+        pintaRejilla();
         gridMsg.textContent = videos.length + (videos.length === 1 ? " vídeo" : " vídeos") + (d.complete ? "" : " más recientes");
       }
     })
     .catch(function () { if (gridMsg) gridMsg.textContent = "No se pudo cargar la lista de vídeos. Puedes verlos todos en YouTube."; })
     .then(function () { arranca(); marca(); }); // el reproductor, con la lista ya cargada (o sin ella)
+  // ---- Orden de la rejilla: por fecha (como YouTube) o por visualizaciones; se recuerda en este navegador ----
+  // Solo cambia el orden de las tarjetas: cada una conserva su número (data-i) y «Últimos vídeos» sigue por fecha.
+  var OK = "apejupoCanalOrden", orden = "fecha", ordenBtns = document.querySelectorAll("[data-orden]");
+  try { if (localStorage.getItem(OK) === "vistas") orden = "vistas"; } catch (_) {}
+  function numVistas(v) {
+    if (typeof v.views === "number") return v.views;
+    var m = /([\d.,]+)\s*(mil|k|m|millones?)?/i.exec(v.viewsText || ""); if (!m) return -1;
+    var n = parseFloat(m[1].replace(/\.(?=\d{3}\b)/g, "").replace(",", ".")), u = (m[2] || "").toLowerCase();
+    return n * (u === "mil" || u === "k" ? 1e3 : u ? 1e6 : 1);
+  }
+  function pintaRejilla() {
+    var ids = videos.map(function (v, i) { return i; });
+    if (orden === "vistas") ids.sort(function (a, b) { return numVistas(videos[b]) - numVistas(videos[a]) || a - b; });
+    grid.innerHTML = ids.map(function (i) { return tarjeta(videos[i], i); }).join("");
+    Array.prototype.forEach.call(ordenBtns, function (b) { b.setAttribute("aria-checked", String(b.dataset.orden === orden)); });
+    marca();
+  }
+  Array.prototype.forEach.call(ordenBtns, function (b) {
+    b.addEventListener("click", function () {
+      if (b.dataset.orden === orden) return;
+      orden = b.dataset.orden; try { localStorage.setItem(OK, orden); } catch (_) {}
+      if (videos.length) pintaRejilla();
+    });
+  });
+  Array.prototype.forEach.call(ordenBtns, function (b) { b.setAttribute("aria-checked", String(b.dataset.orden === orden)); });
   // Pulsar un vídeo: se reproduce arriba (si aún no se aceptó el aviso, queda elegido y se ve al aceptarlo).
   if (grid) grid.addEventListener("click", function (ev) {
     var c = ev.target.closest("[data-i]"); if (!c) return;

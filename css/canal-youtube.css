@@ -56,3 +56,10 @@
   .yt-logo { width: 40px; height: 40px; }
   .yt-links a { flex: 1; text-align: center; }
 }
+/* Orden de «Todos los vídeos»: interruptor Fecha / Visualizaciones a la izquierda del número de vídeos. */
+.yt-all-side { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+.yt-sort { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
+.yt-sort button { padding: 5px 11px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; }
+.yt-sort button[aria-checked="true"] { background: var(--card); color: var(--text); box-shadow: 0 1px 0 #ffffff12 inset, 0 4px 12px -6px #000a; }
+.yt-sort button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+@media (max-width: 600px) { .yt-all-head { flex-wrap: wrap; align-items: center; } }
