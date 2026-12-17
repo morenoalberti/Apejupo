@@ -39,10 +39,15 @@ const YT_DIRECTOS = {
        ["UCr6RfQga70yMM9-nuzAYTsA", "Lichess"], ["UCQHX6ViZmPsWiYSFAyS0a3Q", "GothamChess"], ["UCX_tAmRRY4yniFKRMZ4h1hg", "Norway Chess"]],
 };
 // La página /live de un canal lleva a su directo si está emitiendo (si no, se queda en el canal).
+// Desde los servidores de Cloudflare YouTube sirve la página sin el enlace canónico ni el título en <meta>: se leen sus datos
+// internos (el vídeo que se está viendo y el contador «usuarios viéndolo ahora», que solo lleva isLive en un directo).
 export function directoDePagina(html) {
-  const video = (/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})"/.exec(html) || [])[1];
-  if (!video || !/"isLive":true/.test(html) || /"isUpcoming":true/.test(html)) return null;
-  const title = ((/<meta name="title" content="([^"]*)"/.exec(html) || [])[1] || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  const video = (/"currentVideoEndpoint":\{[^]{0,400}?"videoId":"([\w-]{11})"/.exec(html) || [])[1]
+    || (/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})"/.exec(html) || [])[1];
+  if (!video || !/"videoViewCountRenderer":\{[^]{0,300}?"isLive":true/.test(html)) return null;
+  let title = (/"playerOverlayVideoDetailsRenderer":\{"title":\{"simpleText":"((?:[^"\\]|\\.)*)"/.exec(html) || [])[1];
+  if (title) { try { title = JSON.parse('"' + title + '"'); } catch (_) {} }
+  else title = ((/<meta name="title" content="([^"]*)"/.exec(html) || [])[1] || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
   return { video, title };
 }
 async function directosYoutube(lang) {
