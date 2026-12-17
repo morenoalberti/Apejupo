@@ -18,3 +18,5 @@
 @media (max-width: 600px) { .rx-up li { grid-template-columns: 1fr; gap: 2px; } }
 /* Banderas del submenú «Retransmisiones en directo» */
 .site-header nav .rx-flag { flex: none; border-radius: 2px; }
+.rx-cc { margin: -4px 0 12px; font-size: .85rem; }
+.rx-cc[hidden] { display: none; }

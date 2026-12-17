@@ -2752,5 +2752,6 @@
   "{*} visualización · {*}": "{*} view · {*}",
   "Fecha": "Date",
   "Visualizaciones": "Views",
-  "Ordenar los vídeos por": "Sort videos by"
+  "Ordenar los vídeos por": "Sort videos by",
+  "En YouTube se activan los subtítulos en español cuando el vídeo los tiene.": "On YouTube, Spanish subtitles are turned on when the video has them."
 }

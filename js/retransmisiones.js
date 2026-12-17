@@ -30,11 +30,16 @@
     if ((m = /youtube\.com\/channel\/(UC[\w-]{22})/i.exec(url))) return { via: "youtube", canalYt: m[1] };
     return null;
   }
+  // Reproductor de YouTube en español; en las emisiones en inglés se piden además subtítulos en español
+  // (salen si YouTube los ofrece para ese vídeo; en muchos directos no los hay y se ve igual que sin ellos).
+  function opcionesYt() {
+    return "autoplay=1&rel=0&playsinline=1&hl=es" + (idioma === "en" ? "&cc_load_policy=1&cc_lang_pref=es" : "");
+  }
   function reproductor(s) {
     if (s.via === "twitch") return "https://player.twitch.tv/?channel=" + encodeURIComponent(s.canal) + "&parent=" + encodeURIComponent(location.hostname) + "&autoplay=true";
     if (s.via === "kick") return "https://player.kick.com/" + encodeURIComponent(s.canal) + "?autoplay=true";
-    if (s.video) return "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(s.video) + "?autoplay=1&rel=0&playsinline=1&hl=" + idioma;
-    return "https://www.youtube-nocookie.com/embed/live_stream?channel=" + encodeURIComponent(s.canalYt) + "&autoplay=1&rel=0&playsinline=1&hl=" + idioma;
+    if (s.video) return "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(s.video) + "?" + opcionesYt();
+    return "https://www.youtube-nocookie.com/embed/live_stream?channel=" + encodeURIComponent(s.canalYt) + "&" + opcionesYt();
   }
   function miniatura(s) {
     if (s.via === "twitch") return "https://static-cdn.jtvnw.net/previews-ttv/live_user_" + s.canal.toLowerCase() + "-440x248.jpg";
@@ -146,6 +151,7 @@
   // ---- Idioma: pestañas Español / Inglés (también en la dirección, para el menú y para compartir) ----
   function marca() {
     Array.prototype.forEach.call(tabs, function (t) { t.setAttribute("aria-selected", String(t.dataset.idioma === idioma)); });
+    var cc = document.getElementById("rt-cc"); if (cc) cc.hidden = idioma !== "en";
     var h = document.getElementById("rt-h1"); if (h) h.textContent = idioma === "es" ? "Retransmisiones en directo en español" : "Retransmisiones en directo en inglés";
   }
   Array.prototype.forEach.call(tabs, function (t) {
