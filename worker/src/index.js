@@ -28,6 +28,32 @@ async function chesscom() {
   return [...byTitle.values()];
 }
 
+// Canales de ajedrez de YouTube por idioma (retransmisiones.html). Es una lista de canales, no de torneos:
+// cuando cualquiera de ellos emite en directo, sale solo. Chess.com no marca sus emisiones en español en su lista de eventos.
+const YT_DIRECTOS = {
+  es: [["UC3Pi-wg_YPjnd3RSEDQ2V8w", "Chess.com ES"], ["UCMwCtnXmU8LSxaSJV-TLedQ", "Ajedrezconzeta"], ["UC9AHJ5HBjQpcUbgKA-PMZKg", "Cálculo letal"]],
+  en: [["UC5kS0l76kC0xOzMPtOmSFGw", "Chess.com"], ["UC9B47GnzCRFHTT1BIBWvStQ", "FIDE chess"], ["UCfzie26GjWKx46MXXE5P36A", "ChessBase India"],
+       ["UCr6RfQga70yMM9-nuzAYTsA", "Lichess"], ["UCQHX6ViZmPsWiYSFAyS0a3Q", "GothamChess"], ["UCX_tAmRRY4yniFKRMZ4h1hg", "Norway Chess"]],
+};
+// La página /live de un canal lleva a su directo si está emitiendo (si no, se queda en el canal).
+export function directoDePagina(html) {
+  const video = (/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})"/.exec(html) || [])[1];
+  if (!video || !/"isLive":true/.test(html) || /"isUpcoming":true/.test(html)) return null;
+  const title = ((/<meta name="title" content="([^"]*)"/.exec(html) || [])[1] || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  return { video, title };
+}
+async function directosYoutube(lang) {
+  const headers = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36", "Accept-Language": lang === "es" ? "es-ES,es;q=0.9" : "en-US,en;q=0.9", Cookie: "CONSENT=YES+1; SOCS=CAI" };
+  const out = await Promise.all(YT_DIRECTOS[lang].map(async ([id, name]) => {
+    try {
+      const r = await fetch(`https://www.youtube.com/channel/${id}/live`, { headers });
+      const d = r.ok ? directoDePagina(await r.text()) : null;
+      return d ? { ...d, channel: name, url: "https://www.youtube.com/watch?v=" + d.video } : null;
+    } catch (_) { return null; }
+  }));
+  return out.filter(Boolean);
+}
+
 async function collect() {
   const out = [], errors = [];
   // Las fuentes se piden a la vez; si una falla, las demás siguen saliendo.
@@ -501,6 +527,16 @@ export default {
       } catch (e) {
         return new Response("", { status: 502, headers: { "Access-Control-Allow-Origin": "*" } });
       }
+    }
+    const yt = new URL(request.url).searchParams.get("yt");
+    if (yt !== null) { // directos de YouTube de los canales de ajedrez de un idioma: /?yt=es (retransmisiones.html)
+      if (!YT_DIRECTOS[yt]) return new Response("[]", { status: 400, headers: CORS });
+      const cache = typeof caches !== "undefined" ? caches.default : null;
+      const key = new Request(new URL(request.url).origin + "/yt-live/" + yt);
+      if (cache) { const hit = await cache.match(key); if (hit) return hit; }
+      const res = new Response(JSON.stringify(await directosYoutube(yt)), { headers: { ...CORS, "Cache-Control": "public, max-age=120" } });
+      if (cache) ctx.waitUntil(cache.put(key, res.clone()));
+      return res;
     }
     const fide = new URL(request.url).searchParams.get("fide");
     if (fide !== null) {

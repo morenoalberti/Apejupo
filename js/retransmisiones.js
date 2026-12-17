@@ -2,6 +2,7 @@
 // viendo ahora en ese idioma, en mosaico como en «Canal de YouTube». Pulsar una la reproduce arriba.
 // Fuentes generales (nada a mano por torneo):
 // - Chess.com: su lista de emisiones de eventos (la trae el Worker de eventos, porque Chess.com no permite CORS).
+// - YouTube: los directos de una lista fija de canales de ajedrez de cada idioma (Chess.com ES, Chess.com, FIDE…), que mira el Worker.
 // - Lichess: los streamers que están emitiendo ahora, con el idioma que declara cada uno.
 // Reproductores oficiales de YouTube, Twitch y Kick; no se cargan hasta aceptar el aviso de contenidos de terceros.
 (function () {
@@ -10,6 +11,7 @@
   var up = document.getElementById("rt-up"), upMsg = document.getElementById("rt-up-msg"), upBox = document.getElementById("rt-up-sec");
   var tabs = document.querySelectorAll("[data-idioma]"), abrir = document.getElementById("rt-open"), titulo = document.getElementById("rt-now");
   var EVENTOS = "https://apejupo-eventos.chessrival-worker.workers.dev/";
+  try { var otro = new URLSearchParams(location.search).get("eventos"); if (otro && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(otro)) EVENTOS = otro.replace(/\/?$/, "/"); } catch (_) {} // pruebas en local
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var qs = new URLSearchParams(location.search), idioma = qs.get("idioma") === "en" ? "en" : "es";
   var lista = [], actual = -1, cargado = false, seq = 0;
@@ -58,6 +60,11 @@
       return { vivo: vivo, prox: prox };
     });
   }
+  function deYoutube() {
+    return fetch(EVENTOS + "?yt=" + idioma).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
+      return (d || []).map(function (e) { if (!/^[\w-]{11}$/.test(e.video || "")) return null; return { via: "youtube", video: e.video, titulo: e.title || e.channel, quien: e.channel }; }).filter(Boolean);
+    });
+  }
   function deLichess() {
     return fetch("https://lichess.org/api/streamer/live").then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
       return (d || []).filter(function (u) { return u.stream && String(u.stream.lang || "").slice(0, 2).toLowerCase() === idioma; }).map(function (u) {
@@ -93,8 +100,8 @@
   function tarjeta(s, i) {
     var img = miniatura(s);
     return '<button type="button" class="yt-v" data-i="' + i + '">'
-      + '<span class="yt-thumb' + (img ? "" : " rt-sin") + '">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" width="320" height="180" onerror="this.remove()">' : "")
-      + '<span class="rt-live">EN DIRECTO</span><span class="rt-plat">' + PLAT[s.via] + '</span><span class="yt-play" aria-hidden="true"></span></span>'
+      + '<span class="yt-thumb' + (img ? "" : " rx-sin") + '">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" width="320" height="180" onerror="this.remove()">' : "")
+      + '<span class="rx-live">EN DIRECTO</span><span class="rx-plat">' + PLAT[s.via] + '</span><span class="yt-play" aria-hidden="true"></span></span>'
       + '<span class="yt-title" translate="no">' + esc(s.titulo) + "</span>"
       + '<span class="yt-date" translate="no">' + esc(s.quien) + "</span></button>";
   }
@@ -102,18 +109,18 @@
   function carga() {
     var my = ++seq; cargado = false; box.innerHTML = "";
     msg.textContent = "Buscando retransmisiones…"; grid.innerHTML = ""; up.innerHTML = ""; upBox.hidden = true;
-    Promise.allSettled([deChesscom(), deLichess()]).then(function (r) {
+    Promise.allSettled([deChesscom(), deLichess(), deYoutube()]).then(function (r) {
       if (my !== seq) return;
-      var cc = r[0].status === "fulfilled" ? r[0].value : { vivo: [], prox: [] }, li = r[1].status === "fulfilled" ? r[1].value : [];
+      var cc = r[0].status === "fulfilled" ? r[0].value : { vivo: [], prox: [] }, li = r[1].status === "fulfilled" ? r[1].value : [], yt = r[2].status === "fulfilled" ? r[2].value : [];
       var visto = {};
-      // Primero las de eventos (Chess.com), después los streamers de Lichess; sin repetir el mismo canal
-      lista = cc.vivo.concat(li).filter(function (s) { var k = clave(s); if (visto[k]) return false; visto[k] = true; return true; });
+      // Primero los canales de ajedrez de YouTube y los eventos de Chess.com, después los streamers de Lichess; sin repetir el mismo canal
+      lista = yt.concat(cc.vivo, li).filter(function (s) { var k = clave(s); if (visto[k]) return false; visto[k] = true; return true; });
       if (!lista.length) {
-        msg.textContent = r[0].status === "rejected" && r[1].status === "rejected" ? "No se pudieron cargar las retransmisiones. Inténtalo de nuevo en unos minutos." : (idioma === "es" ? "Ahora mismo no hay retransmisiones en español." : "Ahora mismo no hay retransmisiones en inglés.");
-        box.innerHTML = '<p class="rt-vacio muted">' + esc(msg.textContent) + "</p>";
+        msg.textContent = r.every(function (x) { return x.status === "rejected"; }) ? "No se pudieron cargar las retransmisiones. Inténtalo de nuevo en unos minutos." : (idioma === "es" ? "Ahora mismo no hay retransmisiones en español." : "Ahora mismo no hay retransmisiones en inglés.");
+        box.innerHTML = '<p class="rx-vacio muted">' + esc(msg.textContent) + "</p>";
         elige(-1);
       } else {
-        msg.textContent = lista.length + (lista.length === 1 ? " en directo" : " en directo");
+        msg.textContent = lista.length + " en directo";
         grid.innerHTML = lista.map(tarjeta).join("");
         elige(0); arranca();
       }
@@ -139,7 +146,7 @@
   Array.prototype.forEach.call(tabs, function (t) {
     t.addEventListener("click", function () {
       if (t.dataset.idioma === idioma) return;
-      idioma = t.dataset.idioma; history.replaceState(null, "", "?idioma=" + idioma);
+      idioma = t.dataset.idioma; qs.set("idioma", idioma); history.replaceState(null, "", "?" + qs.toString());
       marca(); carga();
     });
   });
