@@ -2723,5 +2723,8 @@
   "Publicando tu nombre…": "Publishing your name…",
   "No se puede actualizar la lista. Volveremos a intentarlo.": "Unable to update the list. We will try again.",
   "Avanzado": "Advanced",
-  "Experto": "Expert"
+  "Experto": "Expert",
+  "Ningún torneo en directo coincide con la búsqueda.": "No live tournament matches your search.",
+  "Ese torneo ya ha terminado: aquí solo salen los torneos en directo.": "That tournament has already finished: only live tournaments are shown here.",
+  "Ese torneo no se está jugando ahora mismo.": "That tournament isn't being played right now."
 }

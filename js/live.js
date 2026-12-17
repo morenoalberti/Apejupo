@@ -1921,6 +1921,13 @@
       var r = it.round || {};
       return r.ongoing ? bcCard(it, "EN DIRECTO", "live") : r.finished ? bcCard(it, "TERMINADO", "done") : bcCard(it, "PRÓXIMAMENTE", "soon");
     }
+    // En «Torneos en directo» solo cuenta lo que se juega ya o empieza en las próximas 24 h (misma regla que la lista): los terminados no salen
+    function vivo(it) {
+      var r = it && it.round;
+      if (!r || r.finished) return false;
+      if (r.ongoing) return U.enJuego(r);
+      return !!r.startsAt && r.startsAt - Date.now() < 864e5 && Date.now() - r.startsAt < 864e5;
+    }
     function say(t) { msg.innerHTML = t; msg.hidden = !t; }
     function show(items, append) {
       var h = items.map(statusOf).join("");
@@ -1946,6 +1953,7 @@
           it = { tour: j.tour, round: r };
         }
         if (!it.round) { say("Ese torneo todavía no tiene rondas publicadas."); box.innerHTML = ""; return; }
+        if (!vivo(it)) { say(it.round.finished ? "Ese torneo ya ha terminado: aquí solo salen los torneos en directo." : "Ese torneo no se está jugando ahora mismo."); box.innerHTML = ""; more.hidden = true; return; }
         say(""); show([it]); more.hidden = true;
       }).catch(function () { if (my === seq) { box.innerHTML = ""; say("No se pudo abrir ese enlace. Comprueba que es de una retransmisión de Lichess."); } });
     }
@@ -1956,16 +1964,26 @@
       var L = fromLink(txt);
       if (L) { more.hidden = true; viaLink(L, my); return; }
       say("Buscando…");
-      fetch("https://lichess.org/api/broadcast/search?q=" + encodeURIComponent(q) + "&page=" + page).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) {
-        if (my !== seq) return;
-        var items = j.currentPageResults || [];
-        if (!items.length && page === 1) {
+      // Lichess devuelve también los terminados: se quitan y, si una página se queda corta, se piden unas cuantas más
+      var first = page === 1, found = [], asked = 0;
+      function step() {
+        return fetch("https://lichess.org/api/broadcast/search?q=" + encodeURIComponent(q) + "&page=" + page).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) {
+          if (my !== seq) return null;
+          asked++;
+          found = found.concat((j.currentPageResults || []).filter(vivo));
+          if (j.nextPage && found.length < 12 && asked < 5) { page++; return step(); }
+          return j;
+        });
+      }
+      step().then(function (j) {
+        if (!j || my !== seq) return;
+        if (!found.length && first) {
           box.innerHTML = "";
-          say("");
+          say("Ningún torneo en directo coincide con la búsqueda.");
           more.hidden = true; return;
         }
-        say(page === 1 ? items.length + (j.nextPage ? "+" : "") + " resultado" + (items.length === 1 && !j.nextPage ? "" : "s") : "");
-        show(items, page > 1); more.hidden = !j.nextPage;
+        if (first) say(found.length + (j.nextPage ? "+" : "") + " resultado" + (found.length === 1 && !j.nextPage ? "" : "s"));
+        show(found, !first); more.hidden = !j.nextPage;
       }).catch(function () { if (my === seq) say("No se pudo buscar ahora mismo. Inténtalo de nuevo en unos segundos."); });
     }
     inp.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(function () { run(false); }, 450); });
