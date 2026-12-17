@@ -11,7 +11,12 @@
   var up = document.getElementById("rt-up"), upMsg = document.getElementById("rt-up-msg"), upBox = document.getElementById("rt-up-sec");
   var tabs = document.querySelectorAll("[data-idioma]"), abrir = document.getElementById("rt-open"), titulo = document.getElementById("rt-now");
   var EVENTOS = "https://apejupo-eventos.chessrival-worker.workers.dev/";
-  try { var otro = new URLSearchParams(location.search).get("eventos"); if (otro && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(otro)) EVENTOS = otro.replace(/\/?$/, "/"); } catch (_) {} // pruebas en local
+  // En local se usa el Worker de eventos local (npx wrangler dev, puerto 8787) si está arrancado; si no, el publicado.
+  // También se puede elegir otro con ?eventos=http://127.0.0.1:8787
+  var LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "http://127.0.0.1:8787/" : "";
+  try { var otro = new URLSearchParams(location.search).get("eventos"); if (otro && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(otro)) LOCAL = otro.replace(/\/?$/, "/"); } catch (_) {}
+  var eventosListo = !LOCAL ? Promise.resolve() : fetch(LOCAL + "?yt=es", { signal: AbortSignal.timeout(20000) })
+    .then(function (r) { return r.json(); }).then(function (d) { if (Array.isArray(d)) EVENTOS = LOCAL; }).catch(function () {});
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var qs = new URLSearchParams(location.search), idioma = qs.get("idioma") === "en" ? "en" : "es";
   var lista = [], actual = -1, cargado = false, seq = 0;
@@ -47,7 +52,7 @@
 
   // ---- Fuentes ----
   function deChesscom() {
-    return fetch(EVENTOS).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
+    return eventosListo.then(function () { return fetch(EVENTOS); }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
       var mio = function (e) { return String(e.language || "").slice(0, 2).toLowerCase() === idioma; };
       var vivo = (d.live || []).filter(mio).map(function (e) {
         var s = deUrl(e.url || ""); if (!s) return null;
@@ -61,8 +66,8 @@
     });
   }
   function deYoutube() {
-    return fetch(EVENTOS + "?yt=" + idioma).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
-      return (d || []).map(function (e) { if (!/^[\w-]{11}$/.test(e.video || "")) return null; return { via: "youtube", video: e.video, titulo: e.title || e.channel, quien: e.channel }; }).filter(Boolean);
+    return eventosListo.then(function () { return fetch(EVENTOS + "?yt=" + idioma); }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
+      return (Array.isArray(d) ? d : []).map(function (e) { if (!/^[\w-]{11}$/.test(e.video || "")) return null; return { via: "youtube", video: e.video, titulo: e.title || e.channel, quien: e.channel }; }).filter(Boolean);
     });
   }
   function deLichess() {
