@@ -72,7 +72,7 @@
     if (window.PartidasJugadas) return Promise.resolve();
     if (!loading) {
       if (!document.querySelector('link[href^="css/partidas.css"]')) { var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/partidas.css?v=" + V; document.head.appendChild(l); }
-      loading = (window.APEJUPO_TORNEOS_API !== undefined ? Promise.resolve() : script("js/torneo-config.js?v=20261122-conexion1"))
+      loading = (window.APEJUPO_TORNEOS_API !== undefined ? Promise.resolve() : script("js/torneo-config.js?v=20261218-conexion2"))
         .then(function () { return script("js/partidas.js?v=" + V); })
         .catch(function () { loading = null; throw new Error(); });
     }
