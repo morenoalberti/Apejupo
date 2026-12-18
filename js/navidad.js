@@ -233,6 +233,9 @@
     c.restore();
   }
 
+  // Los dos mensajes se ven al inicio. El segundo coincide con la entrada de las voces.
+  var greetingStart = 2, greetingLength = 12, lyricsStart = 15.9;
+
   function christmasGreeting(song) {
     var banner = document.createElement("div"), style = document.createElement("style");
     banner.className = "nv-greeting";
@@ -313,7 +316,7 @@
     var resting = false;
     return function (reduced) {
       // Usar el reloj del MP3 para respetar pausas y repeticiones.
-      var t = song.currentTime - song.duration/2, duration = 12;
+      var t = song.currentTime - greetingStart, duration = greetingLength;
       if (!(t >= 0 && t < duration) || song.error) {
         if (!banner.hidden) banner.hidden = true;
         resting = false;
@@ -440,16 +443,16 @@
       c.restore();
     }
     return function (reduced) {
-      var mid = song.currentTime-song.duration/2, end = song.currentTime-song.duration+16;
-      var closing = end>=0 && end<16 && !song.error;
-      if (closing) {
+      var greetingTime = song.currentTime-greetingStart, yearTime = song.currentTime-lyricsStart;
+      var showYear = yearTime>=0 && yearTime<16 && !song.error;
+      if (showYear) {
         if (card.hidden) card.hidden = false;
-        var alpha = reduced ? 1 : Math.min(1,end/1.1,(16-end)/1.25);
+        var alpha = reduced ? 1 : Math.min(1,yearTime/1.1,(16-yearTime)/1.25);
         card.style.opacity = alpha;
         card.style.transform = "translate(-50%,-50%) scale("+(.86+alpha*.14)+")";
-        card.style.setProperty("--shine",reduced ? "0%" : (100-100*((end/4)%1))+"%");
+        card.style.setProperty("--shine",reduced ? "0%" : (100-100*((yearTime/4)%1))+"%");
       } else if (!card.hidden) card.hidden = true;
-      if (reduced || song.error || !(closing || mid>=0 && mid<12)) {
+      if (reduced || song.error || !(showYear || greetingTime>=0 && greetingTime<greetingLength)) {
         if (!layer.hidden) layer.hidden = true;
         lastTime = -1; return;
       }
@@ -462,13 +465,13 @@
       }
       if (layer.hidden) layer.hidden = false;
       c.clearRect(0,0,width,height);
-      if (closing) goldRain(end);
-      else fireworks(mid);
+      if (showYear) goldRain(yearTime);
+      else fireworks(greetingTime);
     };
   }
 
   function addChristmasTrees(song) {
-    var start = 15.9, descent = 30, count = 10;
+    var start = lyricsStart, descent = 30, count = 10;
     var reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     var updateGreeting = christmasGreeting(song), updateCelebration = celebration(song);
     var sky = document.createElement("div"), falling = [];
@@ -628,7 +631,7 @@
       if (t >= -1.5 && !reduced.matches) prepare();
       sky.hidden = t < 0 || reduced.matches || !!song.error;
       if (!sky.hidden) moveDecorations(t);
-      if (!song.paused && !song.error && !reduced.matches && t >= -.6) raf = requestAnimationFrame(tick);
+      if (!song.paused && !song.error && !reduced.matches && song.currentTime >= greetingStart-.6) raf = requestAnimationFrame(tick);
     }
     function syncTrees() { if (!finale || reduced.matches) tick(); }
     ["timeupdate","playing","pause","seeked","error"].forEach(function (event) {
