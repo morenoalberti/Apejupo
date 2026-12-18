@@ -1,4 +1,4 @@
-import { currentUser } from './cuenta.js?v=20261122-conexion1';
+import { currentUser } from './cuenta.js?v=20261218-tramos1';
 
 const $ = id => document.getElementById(id);
 const API = (window.APEJUPO_TORNEOS_API || '').replace(/\/$/, '');

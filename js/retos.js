@@ -11,6 +11,8 @@ export let myNick = '';
 export const incoming = new Map(), outgoing = new Map();
 
 const emit = detail => dispatchEvent(new CustomEvent('apejupo:retos', { detail }));
+// Tramos de un match: «5+1 (20 min) · 3+1 (15 min)»
+export const segmentsText = list => list.map(s => `${s.minutes}+${s.increment} (${s.duration} min)`).join(' · ');
 export const isReady = () => ready;
 export function send(message) {
   if (!socket || socket.readyState !== WebSocket.OPEN || !ready) return false;
@@ -87,8 +89,8 @@ function showDialog(c) {
     });
   }
   current = c;
-  dialog.querySelector('#rt-title').innerHTML = c.revancha ? `<b>${esc(c.from)}</b> te pide la revancha` : `<b>${esc(c.from)}</b> te reta a una partida`;
-  dialog.querySelector('#rt-detail').innerHTML = `Ritmo <b>${c.minutes}' + ${c.increment}"</b>${c.games > 1 ? ` · <b>Match a ${c.games} partidas</b>` : ''} · ${colorText(c)}`;
+  dialog.querySelector('#rt-title').innerHTML = c.revancha ? `<b>${esc(c.from)}</b> te pide la revancha` : `<b>${esc(c.from)}</b> ${c.segments ? 'te reta a un match por tramos' : 'te reta a una partida'}`;
+  dialog.querySelector('#rt-detail').innerHTML = c.segments ? `<b translate="no">${segmentsText(c.segments)}</b> · ${colorText(c)}` : `Ritmo <b>${c.minutes}' + ${c.increment}"</b>${c.games > 1 ? ` · <b>Match a ${c.games} partidas</b>` : ''} · ${colorText(c)}`;
   const yes = dialog.querySelector('#rt-yes'), no = dialog.querySelector('#rt-no');
   yes.disabled = false; no.disabled = false; yes.textContent = 'Aceptar';
   dialogNote('');

@@ -1,5 +1,5 @@
 import { Chess } from '../assets/chess/chess.js';
-import { api, currentUser, openAuth } from './cuenta.js?v=20261124-inscribete1';
+import { api, currentUser, openAuth } from './cuenta.js?v=20261218-tramos1';
 import { availableDaily, dailyPuzzle, madridDay } from './reto-diario-core.js?v=20261205-avanzado1';
 
 const $=id=>document.getElementById(id),root=$('reto-del-dia'),board=$('rd-board');

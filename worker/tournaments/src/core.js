@@ -10,6 +10,22 @@ export const BREAK_MS = 30000;
 export const WELCOME_MS = 5000;
 // Match entre dos (reto a varias partidas): pausa corta entre una partida y la siguiente.
 export const MATCH_BREAK_MS = 10000;
+// Match por tramos (como el Speed Chess): cada tramo dura un tiempo fijo con su propio ritmo y se encadenan partidas.
+// La partida en juego al cumplirse el tiempo se termina y cuenta; la siguiente ya es del tramo siguiente.
+export const MAX_SEGMENTS = 20, MAX_SEGMENTS_MINUTES = 300, MAX_SEGMENT_GAMES = 300;
+export function cleanSegments(value) {
+  requireThat(Array.isArray(value) && value.length >= 1 && value.length <= MAX_SEGMENTS, `Un match por tramos puede tener de 1 a ${MAX_SEGMENTS} tramos.`);
+  const between = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
+  const segments = value.map((s, i) => {
+    const [duration, minutes, increment] = [s?.duration, s?.minutes, s?.increment].map(Number);
+    requireThat(between(duration, 1, 180), `Tramo ${i + 1}: la duración debe ser de 1 a 180 minutos.`);
+    requireThat(between(minutes, 1, 60), `Tramo ${i + 1}: cada jugador debe tener de 1 a 60 minutos por partida.`);
+    requireThat(between(increment, 0, 30), `Tramo ${i + 1}: el incremento debe ser de 0 a 30 segundos.`);
+    return { duration, minutes, increment };
+  });
+  requireThat(segments.reduce((sum, s) => sum + s.duration, 0) <= MAX_SEGMENTS_MINUTES, `El match no puede durar más de ${MAX_SEGMENTS_MINUTES / 60} horas en total.`);
+  return segments;
+}
 export const RETENTION_MS = 30 * 86400000;
 const INITIAL_FEN = new Chess().fen();
 const engines = new WeakMap();
@@ -80,15 +96,19 @@ export function createTournament(input, id, hostHash, now = Date.now()) {
   const formats = mode === 'presencial' ? ['swiss', 'closed', 'double-closed'] : ['arena', 'swiss', 'closed', 'double-closed'];
   requireThat(!input.format || formats.includes(input.format), 'Elige un formato válido para esta modalidad.');
   const format = input.format || 'swiss';
-  const minutes = Number(input.minutes), increment = Number(input.increment);
+  const segments = input.segments ? cleanSegments(input.segments) : null; // solo lo manda el servidor de retos
+  const minutes = segments ? segments[0].minutes : Number(input.minutes), increment = segments ? segments[0].increment : Number(input.increment);
   const capacity = Number(input.capacity), joinKey = cleanJoinKey(input.joinKey);
   // Cerrado: las rondas salen del número de inscritos al empezar (todos contra todos).
-  const rounds = format === 'swiss' ? Number(input.rounds) : 0;
+  const rounds = format === 'swiss' && !segments ? Number(input.rounds) : 0;
   const duration = format === 'arena' ? Number(input.duration) : null;
   requireThat(title.length >= 4, 'El nombre del torneo debe tener al menos 4 caracteres.');
-  requireThat([1, 2, 3, 4, 5, 10, 15, 20, 30, 60, 90].includes(minutes), 'Elige un ritmo válido.');
-  requireThat([0, 1, 2, 3, 5, 10].includes(increment), 'Elige un incremento válido.');
-  if (format === 'arena') {
+  if (!segments) {
+    requireThat([1, 2, 3, 4, 5, 10, 15, 20, 30, 60, 90].includes(minutes), 'Elige un ritmo válido.');
+    requireThat([0, 1, 2, 3, 5, 10].includes(increment), 'Elige un incremento válido.');
+  }
+  if (segments) requireThat(format === 'swiss' && mode === 'online' && capacity === 2, 'Un match es entre dos jugadores.');
+  else if (format === 'arena') {
     requireThat(ARENA_DURATIONS.includes(duration), 'Elige una duración válida.');
     requireThat(duration >= minutes * 3, 'La duración debe dar para varias partidas: al menos el triple de los minutos por jugador.');
   } else if (format === 'swiss' && input.match === true) { // reto personal a varias partidas: solo dos jugadores (lo crea el servidor de retos)
@@ -108,6 +128,7 @@ export function createTournament(input, id, hostHash, now = Date.now()) {
   return { id, title, hostHash, mode, format, duration, endsAt: null, minutes, increment, rounds, capacity, startsAt, createdAt: now,
     expiresAt: Math.max(now, startsAt || now) + RETENTION_MS, status: 'waiting', round: 0, nextRoundAt: null,
     players: [], games: [], revision: 0, finishedAt: null, notice: '', joinKey, tiebreaks: cleanTiebreaks(format, input.tiebreaks), scoring,
+    ...(segments ? { segments, segment: 0, segmentEndsAt: null } : {}),
     ...(trfReport ? { trfReport } : {}) };
 }
 
@@ -417,7 +438,8 @@ function newGame(t, a, b, now) {
     ...(t.format === 'swiss' && t.pairing === 'fide' ? { pairingCode: 'FIDE_DUTCH_2025' } : {}) };
   return { id: crypto.randomUUID(), round: t.round, white: a.id, black: b?.id || null,
     fen: INITIAL_FEN, moves: [], turn: 'w', whiteMs: t.minutes * 60000, blackMs: t.minutes * 60000,
-    lastAt: now, result: null, reason: '', offer: null, bye: !b, finishedAt: null };
+    lastAt: now, result: null, reason: '', offer: null, bye: !b, finishedAt: null,
+    ...(t.segments ? { segment: t.segment, minutes: t.minutes, increment: t.increment } : {}) };
 }
 // Suizo: sistema holandés de la FIDE con bbpPairings. Si el motor no está o no encuentra emparejamiento
 // (por ejemplo, más rondas de las posibles sin repetir rival), se usa el emparejamiento de club.
@@ -433,6 +455,12 @@ function swissPairs(t) {
 function beginChallengeRound(t, now) {
   const [a, b] = t.players, first = t.players.find(p => p.id === t.challenge.white) || a, second = first === a ? b : a;
   t.round++;
+  if (t.segments) {
+    // El reloj del tramo arranca con su primera partida; las pausas entre partidas también gastan tiempo del tramo.
+    const s = t.segments[t.segment];
+    t.minutes = s.minutes; t.increment = s.increment;
+    t.segmentEndsAt ??= now + s.duration * 60000;
+  }
   t.nextRoundAt = null; t.status = 'playing'; t.notice = ''; t.pairing = null;
   t.games.push(t.round % 2 ? newGame(t, first, second, now) : newGame(t, second, first, now));
 }
@@ -523,6 +551,14 @@ export function afterResults(t, now) {
     return;
   }
   if (t.status !== 'playing' || t.games.some(g => g.round === t.round && !g.result)) return;
+  if (t.segments) {
+    const last = t.segment >= t.segments.length - 1, over = now + MATCH_BREAK_MS >= t.segmentEndsAt;
+    if ((over && last) || t.games.length >= MAX_SEGMENT_GAMES) { t.segmentEndsAt = null; finishTournament(t, now); return; }
+    if (over) { t.segment++; t.segmentEndsAt = null; }
+    // Pausa más larga al cambiar de tramo, para prepararse para el ritmo nuevo.
+    t.status = 'between'; t.nextRoundAt = now + (over ? BREAK_MS : MATCH_BREAK_MS);
+    return;
+  }
   if (t.round >= t.rounds || t.players.filter(p => p.active).length < 2) finishTournament(t, now);
   else { t.status = 'between'; t.nextRoundAt = isPresencial(t) ? null : now + (t.challenge ? MATCH_BREAK_MS : BREAK_MS); }
 }
@@ -836,6 +872,7 @@ export function summary(t) {
   return { id: t.id, title: t.title, status: t.status, mode: t.mode || 'online', format: t.format || 'swiss', duration: t.duration || null, endsAt: t.endsAt || null,
     pairingsCloseAt: isArena(t) && t.endsAt ? arenaPairingsCloseAt(t) : null,
     minutes: t.minutes, increment: t.increment,
+    ...(t.segments ? { segments: t.segments, segment: t.segment, segmentEndsAt: t.segmentEndsAt || null } : {}),
     rounds: t.rounds, round: t.round, capacity: t.capacity, count: t.players.length,
     // Inscritos que se muestran: sin los que han salido del torneo (al terminar, todos).
     listed: t.status === 'finished' ? t.players.length : t.players.filter(p => !p.paused).length, startsAt: t.startsAt, launchAt: t.launchAt || null, createdAt: t.createdAt, locked: !!t.joinKey,
@@ -875,7 +912,7 @@ export function sharedSnapshot(t, now = Date.now()) {
     finishedAt: t.finishedAt, notice: t.notice,
     standings: standings(t).map(({ opponents, colors, seed, ...p }) => p),
     schedule: closedSchedule(t),
-    games: t.games.map(g => ({ id: g.id, round: g.round, white: g.white, black: g.black, result: g.result, reason: g.reason, bye: g.bye, ...(g.rest ? { rest: true } : {}),
+    games: t.games.map(g => ({ id: g.id, round: g.round, white: g.white, black: g.black, result: g.result, reason: g.reason, bye: g.bye, ...(g.rest ? { rest: true } : {}), ...(t.segments ? { segment: g.segment } : {}),
       berserkW: !!g.berserkW, berserkB: !!g.berserkB,
       // Suizo y cerrado: las terminadas de la ronda en curso llevan su posición final, para seguir
       // viéndolas en la página de tableros hasta que empiece la ronda siguiente.
@@ -938,7 +975,7 @@ export function exportPgn(t, gameId) {
   const name = id => t.players.find(p => p.id === id)?.name || 'Jugador';
   return games.map(g => {
     const c = chessFor(g), date = new Date(g.lastAt).toISOString().slice(0, 10).replaceAll('-', '.');
-    c.header('Event', t.title, 'Site', 'Apejupo', 'Date', date, 'Round', String(g.round), 'White', name(g.white), 'Black', name(g.black), 'Result', g.result, 'TimeControl', `${t.minutes * 60}+${t.increment}`, 'Termination', g.reason);
+    c.header('Event', t.title, 'Site', 'Apejupo', 'Date', date, 'Round', String(g.round), 'White', name(g.white), 'Black', name(g.black), 'Result', g.result, 'TimeControl', `${(g.minutes ?? t.minutes) * 60}+${g.increment ?? t.increment}`, 'Termination', g.reason);
     return c.pgn();
   }).join('\n\n');
 }

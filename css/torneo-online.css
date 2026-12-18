@@ -1258,3 +1258,15 @@ body.to-focus .to-end-clock strong { font-size: 1.9rem; letter-spacing: .02em; }
 .to-room-bar > #to-chat-switch { margin-left: 0; }
 /* Quien solo está viendo una partida: sin «Conectado», «Sonido» ni «Ver tableros» en la barra de la sala. */
 body.to-watching .to-room-bar #to-connection, body.to-watching .to-room-bar #to-sound, body.to-watching .to-room-bar #to-boards-open { display: none !important; }
+/* Match por tramos: tiempo del tramo y resultado de cada uno */
+.to-seg-clock { display: flex; flex-direction: column; gap: 2px; margin: 0 0 18px; }
+.to-seg-clock span { color: var(--muted); font-size: .75rem; }
+.to-seg-clock strong { font: 700 1.5rem/1.1 ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.to-seg-clock strong:empty { display: none; }
+.to-seg-h { margin-top: 18px; }
+.to-seg-list { display: grid; gap: 5px; max-height: 300px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.to-seg-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .85rem; }
+.to-seg-list small { color: var(--muted); }
+.to-seg-list strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.to-seg-list .live { border-color: var(--blue); background: #3b82f61a; }
+.to-seg-list .pending { color: var(--muted); }

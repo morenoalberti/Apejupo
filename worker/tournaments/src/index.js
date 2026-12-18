@@ -97,8 +97,8 @@ export class TournamentDirectory extends DurableObject {
           requireThat(events.length < (Number(this.env.TORNEOS_MAX_MES) || 200), 'Se ha alcanzado el límite de torneos de este mes. Contacta con la organización.', 429);
           requireThat(TOKEN.test(b.hostToken), 'Identificación del organizador no válida.');
           const id = randomHex(), hostHash = await hash(b.hostToken);
-          // El match a varias partidas es solo para los retos personales: aquí nunca se acepta.
-          const t = createTournament({ ...b, match: false }, id, hostHash, now);
+          // El match (a varias partidas o por tramos) es solo para los retos personales: aquí nunca se acepta.
+          const t = createTournament({ ...b, match: false, segments: null }, id, hostHash, now);
           t.hostAccountId = host.id; t.hostNick = host.nick;
           const res = await this.env.TOURNAMENTS.getByName(id).fetch('https://room/init', { method: 'POST', body: JSON.stringify(t) });
           requireThat(res.ok, 'No se pudo crear el torneo.', 503);
@@ -178,7 +178,7 @@ export class TournamentRoom extends DurableObject {
       if (elo) pgn = pgn.replace(/(\[Black "[^"]*"\])/, `$1\n${elo}`);
       const game = { id: `${this.t.id}_${g.id}`, room: this.t.id, kind: this.t.challenge ? 'reto' : 'torneo', title: this.t.title,
         white: w?.name || 'Jugador', black: b?.name || 'Jugador', whiteElo: w?.rating || null, blackElo: b?.rating || null,
-        result: g.result, reason: g.reason || '', plies: g.moves.length, tc: `${this.t.minutes}+${this.t.increment}`, pgn, fen: g.fen, lastMove: g.lastMove ? g.lastMove.from + g.lastMove.to : null, at: g.finishedAt || g.lastAt || Date.now() };
+        result: g.result, reason: g.reason || '', plies: g.moves.length, tc: `${g.minutes ?? this.t.minutes}+${g.increment ?? this.t.increment}`, pgn, fen: g.fen, lastMove: g.lastMove ? g.lastMove.from + g.lastMove.to : null, at: g.finishedAt || g.lastAt || Date.now() };
       try {
         const res = await this.env.ACCOUNTS.getByName('cuentas').fetch('https://cuentas/partida-anotar', { method: 'POST', body: JSON.stringify({ game }) });
         if (res.ok) g.archived = true; // si falla, se reintenta en el siguiente guardado
@@ -366,7 +366,7 @@ export class TournamentRoom extends DurableObject {
         if (url.pathname === '/config' || url.pathname === '/edit') {
           // El router verifica la identidad del creador o la clave de administrador.
           requireThat(b.admin === true || !!(b.actorId && b.actorId === this.t.hostAccountId) || (TOKEN.test(b.hostToken) && this.isHost(await hash(b.hostToken))), 'Solo el creador o el administrador pueden editar el torneo.', 403);
-          if (url.pathname === '/edit') { editTournament(this.t, { ...b, match: false }, Date.now()); await this.save(); this.broadcast(); }
+          if (url.pathname === '/edit') { editTournament(this.t, { ...b, match: false, segments: null }, Date.now()); await this.save(); this.broadcast(); }
           // Ya emparejado, el formulario muestra las rondas que se pidieron (no las limitadas por los inscritos).
           return json({ ...summary(this.t), ...(this.t.plannedRounds ? { rounds: this.t.plannedRounds } : {}),
             ...(isPresencial(this.t) ? { trfDetails: tournamentTrfDetails(this.t) } : {}), joinKey: this.t.joinKey || '' });
@@ -519,7 +519,7 @@ const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 const hoursLabel = m => m % 60 ? (m > 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`) : `${m / 60} h`;
 // Mismos nombres que en la web (js/torneo-online.js: systemLabel)
 function shareSystem(t) {
-  if (t.challenge) return t.rounds > 1 ? `Match a ${t.rounds} partidas` : 'Reto';
+  if (t.challenge) return t.segments ? 'Match por tramos' : t.rounds > 1 ? `Match a ${t.rounds} partidas` : 'Reto';
   if (t.format === 'arena') return `Arena de ${hoursLabel(t.duration || 60)}`;
   if (t.format === 'double-closed') return 'Round-Robin doble vuelta';
   if (t.format === 'closed') return 'Round-Robin' + (t.rounds ? ` · ${t.rounds} rondas` : ' (todos contra todos)');
@@ -533,7 +533,7 @@ async function sharePage(env, id) {
   let t = null;
   try { const r = await env.TOURNAMENTS.getByName(id).fetch('https://room/summary'); if (r.ok) t = await r.json(); } catch (_) {}
   const title = t ? t.title : 'Torneo de ajedrez · Apejupo Chess Club';
-  const desc = t ? [t.startsAt ? shareDate(t.startsAt) : 'Inicio a cargo del organizador', shareSystem(t), `${t.minutes}+${t.increment}`, t.mode === 'presencial' ? 'Presencial' : 'Online'].join(' · ') : 'Torneo de ajedrez del Apejupo Chess Club';
+  const desc = t ? [t.startsAt ? shareDate(t.startsAt) : 'Inicio a cargo del organizador', shareSystem(t), (t.segments || [t]).map(s => `${s.minutes}+${s.increment}`).join(', '), t.mode === 'presencial' ? 'Presencial' : 'Online'].join(' · ') : 'Torneo de ajedrez del Apejupo Chess Club';
   const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escHtml(title)}</title><meta name="description" content="${escHtml(desc)}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Apejupo Chess Club"><meta property="og:locale" content="es_ES">

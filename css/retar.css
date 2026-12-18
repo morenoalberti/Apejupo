@@ -58,3 +58,17 @@
 .rt-center h1 { font-size: 1.35rem !important; font-weight: 600; }
 .rt-center .rt-bar { margin: 18px 0 8px; }
 .rt-center .btn-ghost { margin-top: 8px; }
+/* Match por tramos (match-tramos.html) */
+.rt-segs { min-width: 0; margin: 12px 0 0; padding: 0; border: 0; }
+.rt-segs legend { padding: 0; margin-bottom: 6px; font-weight: 600; font-size: .9rem; }
+.rt-seg-head, .rt-segs li { display: grid; grid-template-columns: 22px repeat(3, minmax(0, 1fr)) 36px; align-items: center; gap: 8px; }
+.rt-seg-head { margin-bottom: 4px; color: var(--muted); font-size: .78rem; line-height: 1.25; }
+.rt-seg-head small { display: block; font-size: .72rem; }
+.rt-segs ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rt-seg-n { color: var(--muted); font-weight: 600; text-align: center; }
+.rt-page .rt-segs input { width: 100%; min-width: 0; min-height: 44px; margin: 0; padding: 8px 10px; box-sizing: border-box; font-size: 16px; font-variant-numeric: tabular-nums; }
+.rt-seg-del { width: 36px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 400 1.5rem/1 system-ui, sans-serif; cursor: pointer; }
+.rt-seg-del:hover:not(:disabled), .rt-seg-del:focus-visible { background: #ef44441f; color: #ef4444; }
+.rt-seg-del:disabled { opacity: .3; cursor: default; }
+.rt-seg-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 10px 0 8px; font-size: .9rem; }
+#rt-seg-total.over { color: #ef4444; font-weight: 600; }

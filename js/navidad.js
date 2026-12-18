@@ -470,6 +470,96 @@
     };
   }
 
+  // Frases en carteles que bajan como los adornos y vuelven a empezar (traducciones en data/i18n/en.json).
+  var phrases = [
+    ["♚", "¡Jaque a la tristeza!", "Que estas fiestas las gane la alegría."],
+    ["♛", "Tu mejor jugada", "Compartir estos días con quien más quieres."],
+    ["♞", "En el tablero, rivales", "Fuera de él, siempre amigos."],
+    ["♜", "Deja correr el reloj", "Hoy no hay apuros de tiempo."],
+    ["♝", "Gracias, socios", "Cada partida es mejor con vosotros."],
+    ["♞", "Siempre hay un tablero para ti", "en Apejupo."],
+    ["★", "Por los que están y por los que nos faltan", "Esta partida va por ellos."],
+    ["♛", "Este año, ni un mate en contra…", "salvo el de la sobremesa."],
+    ["♚", "Queridos Reyes Magos:", "más ELO y menos piezas colgadas."]
+  ];
+  function fallingPhrases(song) {
+    var layer = document.createElement("div"), style = document.createElement("style");
+    layer.className = "nv-phrases"; layer.hidden = true;
+    layer.setAttribute("aria-hidden","true");
+    style.textContent = `
+      .nv-phrases { position:fixed; inset:0; z-index:8; overflow:hidden; pointer-events:none; transition:opacity .8s }
+      .nv-phrase {
+        --a:#d32840; --b:#8d0d26; --c:#560317;
+        position:absolute; left:0; top:0; width:min(80vw,340px); padding-top:74px; box-sizing:border-box;
+        text-align:center; transform-origin:50% 0; will-change:transform;
+      }
+      .nv-phrase:nth-child(even) { --a:#1c7a5c; --b:#07493a; --c:#02251f }
+      .nv-phrase::before {
+        content:""; position:absolute; left:50%; top:0; width:2px; height:34px; margin-left:-1px;
+        background:linear-gradient(#ffe9a800,#ffdc81);
+      }
+      .nv-phrase i {
+        position:absolute; z-index:1; left:50%; top:30px; width:60px; height:60px; margin-left:-30px; box-sizing:border-box;
+        display:grid; place-items:center; border:3px solid #fff0b4; border-radius:50%;
+        font:normal 35px/1 "Segoe UI Symbol","Noto Sans Symbols 2",serif; color:#5a2a03;
+        background:radial-gradient(circle at 35% 28%,#fffbe0,#ffd767 45%,#d88a18);
+        box-shadow:0 3px 8px #0007,inset 0 -3px 6px #9d570c80;
+      }
+      .nv-phrase div {
+        position:relative; padding:28px 22px 22px; border:3px solid #ffdc80; border-radius:30px 8px;
+        outline:1px solid #ffdf97b0; outline-offset:-10px;
+        background:radial-gradient(ellipse at 50% 0%,var(--a),var(--b) 62%,var(--c));
+        box-shadow:0 10px 24px #0008,0 0 22px #ffcd6350,inset 0 0 22px #0005;
+      }
+      .nv-phrase div::before,.nv-phrase div::after {
+        content:"✦"; position:absolute; top:12px; left:20px; color:#ffe9a3; font:15px/1 serif; text-shadow:0 0 8px #ffbd24;
+      }
+      .nv-phrase div::after { left:auto; right:20px; top:auto; bottom:12px }
+      .nv-phrase strong {
+        display:block; font:italic 700 27px/1.16 Georgia,serif; text-wrap:balance;
+        color:#ffe189; background:linear-gradient(#fffde2 10%,#ffe793 50%,#ffc04a 95%);
+        background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; filter:drop-shadow(0 2px 1px #0008);
+      }
+      .nv-phrase span {
+        display:block; margin-top:8px; font:600 19px/1.28 Georgia,serif; color:#fffaf0; text-wrap:balance; text-shadow:0 1px 3px #000a;
+      }
+      @media(max-width:600px) { .nv-phrase { width:min(76vw,300px) } .nv-phrase strong { font-size:24px } .nv-phrase span { font-size:18px } }
+      @media(max-height:460px) { .nv-phrase { padding-top:40px } .nv-phrase::before { height:6px } .nv-phrase i { top:2px; width:50px; height:50px; margin-left:-25px; font-size:28px }
+        .nv-phrase div { padding:18px 18px 12px } .nv-phrase strong { font-size:20px } .nv-phrase span { font-size:16px; margin-top:4px } }`;
+    document.head.appendChild(style);
+    phrases.forEach(function (text) {
+      var card = document.createElement("div");
+      card.className = "nv-phrase"; card.hidden = true;
+      card.innerHTML = "<i>"+text[0]+"</i><div><strong>"+text[1]+"</strong><span>"+text[2]+"</span></div>";
+      layer.appendChild(card);
+    });
+    document.body.appendChild(layer);
+    // Cada cartel tarda «fall» segundos en bajar y sale uno cada «gap»: nunca hay más de dos a la vez.
+    var gap = 10, fall = 19, clock = 0, before = 0;
+    return function (now, reduced) {
+      // Los dos mensajes centrales tienen prioridad: mientras se ven, los carteles se apartan y esperan.
+      var busy = song.currentTime < lyricsStart+16;
+      if (!busy) clock += Math.min(.1,Math.max(0,now-before));
+      before = now;
+      var off = reduced || !clock;
+      if (layer.hidden !== off) layer.hidden = off;
+      layer.style.opacity = busy ? 0 : 1;
+      if (off || busy) return;
+      Array.prototype.forEach.call(layer.children,function (card,i) {
+        var age = clock-i*gap, cycle = gap*phrases.length;
+        if (age >= 0) age %= cycle;
+        var out = age < 0 || age > fall;
+        if (card.hidden !== out) card.hidden = out;
+        if (out) return;
+        var w = card.offsetWidth, h = card.offsetHeight, side = i%2 ? 1 : -1;
+        // En pantallas anchas alternan a los lados del árbol; en el móvil, casi centrados.
+        var x = innerWidth/2 + side*Math.max(0,Math.min(innerWidth*.32,(innerWidth-w)/2-34)) + Math.sin(age*.55+i)*Math.min(14,innerWidth*.02);
+        var y = -h + (innerHeight+h+20)*age/fall;
+        card.style.transform = "translate3d("+(x-w/2)+"px,"+y+"px,0) rotate("+(Math.sin(age*.9+i)*3)+"deg)";
+      });
+    };
+  }
+
   function addChristmasTrees(song) {
     var start = lyricsStart, descent = 30, count = 10;
     var reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -481,6 +571,7 @@
       + "background:radial-gradient(ellipse at 50% 45%,#011c26a3,#03142685 65%,#05102069)";
     sky.hidden = true;
     document.body.appendChild(sky);
+    var movePhrases = fallingPhrases(song); // por delante de los árboles
 
     // Reutilizar el dibujo de alta resolución para los diez abetos y el final.
     var tree = document.createElement("div"), lights, giftsReady = false;
@@ -610,6 +701,7 @@
       updateGreeting(reduced.matches);
       updateCelebration(reduced.matches);
       var t = song.currentTime - start, now = performance.now()/1000;
+      movePhrases(now,reduced.matches);
       if (!finale && t >= descent) {
         finale = true; began = now; fallTime = t;
         tree.hidden = false;
@@ -643,56 +735,44 @@
   }
 
   // ---- Villancico ----
-  // Si el navegador bloquea el inicio, reintentar al interactuar con la portada.
+  // Siempre que la música no suena, un altavoz grande en el centro invita a ponerla (vale pulsar cualquier
+  // punto de la portada). En cuanto suena, desaparece.
   (function () {
     if (!window.Audio || !actions) return;
-    var on = true, blocked = false;
     var song = new Audio();
     song.preload = "none";
     song.loop = true;
     song.src = "assets/feliz-navidad.mp3";
     addChristmasTrees(song);
     var b = document.createElement("button"), style = document.createElement("style");
-    style.textContent = ".nv-son{flex:none;width:44px;height:44px;display:grid;place-items:center;padding:0;border:2px solid #f2b632;border-radius:50%;background:#b3202c;color:#fff;cursor:pointer}.nv-son:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}.nv-son:not(.on){background:#475569;border-color:#94a3b8}.nv-son.on .no,.nv-son:not(.on) .si{display:none}";
+    style.textContent = ".nv-son{position:fixed;z-index:9;left:50%;top:50%;width:88px;height:88px;margin:-44px 0 0 -44px;display:grid;place-items:center;padding:0;border:4px solid #f2b632;border-radius:50%;background:#b3202c;color:#fff;cursor:pointer;box-shadow:0 0 0 6px #f2b63255,0 10px 30px #000a}.nv-son:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}";
     document.head.appendChild(style);
     b.type = "button";
-    // Mantener el altavoz visible también bajo el árbol central en móviles.
-    b.style.cssText = "position:relative;z-index:9";
-    b.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="si" d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/><path class="no" d="m16 9 6 6M22 9l-6 6"/></svg>';
-    actions.appendChild(b);
-    function sounding() { return !song.paused && !song.error; }
-    function paint() {
-      var active = on && !song.error;
-      b.className = "nv-son" + (active ? " on" : "");
-      b.setAttribute("aria-pressed", String(active));
-      b.title = active && !blocked ? "Silenciar el villancico" : "Escuchar el villancico";
-      b.setAttribute("aria-label", b.title);
-    }
-    song.addEventListener("playing", function () { blocked = false; paint(); });
-    song.addEventListener("pause", paint);
-    song.addEventListener("error", paint);
+    b.className = "nv-son";
+    b.title = "Escuchar el villancico";
+    b.setAttribute("aria-label", b.title);
+    b.innerHTML = '<svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 6 6M22 9l-6 6"/></svg>';
+    var sounding = false;
+    function show() { if (!sounding && !document.hidden && !b.isConnected) document.body.appendChild(b); }
+    song.addEventListener("playing", function () { sounding = true; b.remove(); });
+    ["pause", "error"].forEach(function (type) {
+      song.addEventListener(type, function () { sounding = false; show(); });
+    });
     function sync() {
-      if (!on || document.hidden) { song.pause(); return; }
+      if (document.hidden) { song.pause(); return; }
       if (song.paused) {
         var p = song.play();
-        if (p && p.catch) p.catch(function (error) {
-          if (error.name === "NotAllowedError" && song.paused) blocked = true;
-          paint();
-        });
+        if (p && p.catch) p.catch(show); // bloqueado: se reintenta al interactuar
       }
     }
-    b.addEventListener("click", function () {
-      on = blocked || !on;
-      paint();
-      sync();
-    });
     ["click", "touchend", "keydown"].forEach(function (type) {
-      document.addEventListener(type, function (e) { if (!b.contains(e.target) && !sounding()) sync(); }, { capture: true, passive: true });
+      document.addEventListener(type, sync, { capture: true, passive: true });
     });
-    document.addEventListener("visibilitychange", sync);
+    document.addEventListener("visibilitychange", function () { sync(); setTimeout(show, 700); });
     addEventListener("pagehide", function () { song.pause(); });
     addEventListener("pageshow", function (e) { if (e.persisted) sync(); });
-    paint(); sync();
+    sync();
+    setTimeout(show, 700); // margen para no enseñarlo un instante si la música arranca sola
   })();
 
   // ---- Copos ----

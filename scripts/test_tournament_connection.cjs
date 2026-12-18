@@ -1,68 +1,54 @@
-// Usa los archivos locales bajo el origen de la web para comprobar CORS real con Render.
-// No crea cuentas, torneos ni jugadores y bloquea las escrituras durante la prueba.
-// Requiere al menos un torneo público disponible; no depende de nombres ni de un número fijo.
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
+// Prueba la elección de conexión con los archivos locales bajo el origen de la web. No escribe nada en el servidor.
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const { createRequire } = require('node:module');
 const root = path.resolve(__dirname, '..');
 const { chromium } = createRequire(path.join(root, 'worker/tournaments/package.json'))('playwright-core');
-const origin = 'https://apejupo.com', api = 'https://apejupo-conexion.onrender.com';
+const origin = 'https://apejupo.com', direct = 'https://apejupo-torneos.chessrival-worker.workers.dev', relay = 'https://apejupo-conexion.onrender.com';
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
-    for (const width of [1280, 390]) {
-      const context = await browser.newContext({ viewport: { width, height: 1000 } });
-      let listingRequests = 0, loginRequests = 0, oldServerRequests = 0, states = 0;
+    await Promise.all([false, true].map(async blocked => {
+      const context = await browser.newContext({ viewport: { width: blocked ? 390 : 1280, height: 1000 } });
+      const hits = { direct: 0, relay: 0, writes: 0 }, sockets = [], errors = [];
       await context.route('**/*', async route => {
-        const request = route.request(), url = new URL(request.url());
-        if (url.hostname === 'apejupo-torneos.chessrival-worker.workers.dev') { oldServerRequests++; return route.abort(); }
-        if (url.origin === api) {
-          if (request.method() === 'OPTIONS') return route.continue();
-          if (url.pathname === '/api/tournaments' && request.method() === 'GET') {
-            listingRequests++;
-            if (listingRequests <= 2) return route.fulfill({ status: 503, contentType: 'text/html', headers: { 'Access-Control-Allow-Origin': origin }, body: '<h1>Starting service</h1>' });
-            return route.continue();
-          }
-          if (url.pathname === '/api/cuentas/entrar') { loginRequests++; return route.fulfill({ status: 503, json: { error: 'Servicio arrancando' }, headers: { 'Access-Control-Allow-Origin': origin } }); }
-          if (request.method() === 'POST') return route.abort();
-          return route.continue();
+        const req = route.request(), url = new URL(req.url());
+        if (url.origin === direct || url.origin === relay) {
+          const viaRelay = url.origin === relay; hits[viaRelay ? 'relay' : 'direct']++;
+          if (!viaRelay && blocked) return route.abort('connectionreset');
+          if (url.pathname === '/api/cuentas/entrar' && req.method() === 'POST') { hits.writes++; return route.fulfill({ status: 503, json: { error: 'Prueba' }, headers: { 'Access-Control-Allow-Origin': origin } }); }
+          if (req.method() === 'POST') return route.abort();
+          if (!viaRelay) return route.continue();
+          const r = await route.fetch({ url: direct + url.pathname + url.search }); return route.fulfill({ response: r }); // la puerta reenvía al Worker
         }
         if (url.origin !== origin) return route.fulfill({ json: {} });
         const file = path.resolve(root, '.' + url.pathname);
-        if (!file.startsWith(root + path.sep)) return route.abort();
-        if (url.pathname === '/js/analytics.js') return route.fulfill({ contentType: 'application/javascript', body: '' });
-        if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: '' });
+        if (url.pathname === '/js/analytics.js' ) return route.fulfill({ contentType: 'application/javascript', body: '' });
+        if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: '' });
         return route.fulfill({ body: fs.readFileSync(file), contentType: { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream' });
       });
-      const page = await context.newPage(), errors = [];
-      page.on('pageerror', error => errors.push(error.message));
-      page.on('websocket', socket => {
-        assert.ok(socket.url().startsWith(api.replace('https:', 'wss:')));
-        socket.on('framereceived', ({ payload }) => { try { if (JSON.parse(String(payload)).type === 'state') states++; } catch {} });
-      });
+      const page = await context.newPage(); let states = 0;
+      page.on('pageerror', e => errors.push(e.message));
+      page.on('websocket', s => { sockets.push(s.url()); s.on('framereceived', ({ payload }) => { try { if (JSON.parse(String(payload)).type === 'state') states++; } catch {} }); });
       await page.goto(origin + '/jugar-torneo.html', { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => document.getElementById('to-events').textContent.includes('Conectando'));
       await page.locator('.to-event').first().waitFor({ state: 'visible', timeout: 30000 });
-      assert.ok(await page.locator('.to-event').count() > 0);
-      assert.equal(listingRequests, 3); assert.equal(oldServerRequests, 0);
-      const firstTitle = await page.locator('.to-event h3').first().innerText();
-      assert.ok(firstTitle.trim());
-      // Las escrituras fallidas no se repiten, aunque el listado sí espere al arranque.
-      const failure = await page.evaluate(async () => {
-        const account = await import('./js/cuenta.js?v=20261122-conexion1');
-        try { await account.api('entrar', { login: 'prueba-local', password: 'no-se-envia-al-servidor' }); } catch (error) { return { status: error.status, message: error.message }; }
+      const status = await page.evaluate(async () => {
+        const src = performance.getEntriesByType('resource').map(r => r.name).find(n => n.includes('/js/cuenta.js')) || './js/cuenta.js';
+        try { await (await import(src)).api('entrar', { login: 'prueba-local', password: 'no-se-envia' }); } catch (e) { return e.status; }
       });
-      assert.deepEqual(failure, { status: 503, message: 'Servicio arrancando' }); assert.equal(loginRequests, 1);
-      fs.mkdirSync(path.join(root, 'build/torneos-conexion-qa'), { recursive: true });
-      await page.screenshot({ path: path.join(root, `build/torneos-conexion-qa/listado-${width}.png`) });
+      assert.equal(status, 503); assert.equal(hits.writes, 1, 'una escritura no se repite');
       const room = await page.locator('.to-event-actions a').first().getAttribute('href');
       await page.goto(origin + '/' + room, { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(expected => document.getElementById('to-title').textContent.includes(expected), firstTitle, { timeout: 30000 });
-      assert.ok(states > 0, 'La sala debe recibir el estado por WebSocket');
-      assert.equal(oldServerRequests, 0); assert.deepEqual(errors, []);
+      if (blocked) {
+        await page.waitForTimeout(1500);
+        assert.ok(hits.relay > 0); assert.ok(sockets.some(u => u.startsWith(relay.replace('https', 'wss'))), sockets.join());
+      } else {
+        await page.waitForFunction(() => document.getElementById('to-title').textContent.trim().length > 0, null, { timeout: 30000 });
+        for (let i = 0; i < 50 && !states; i++) await page.waitForTimeout(200);
+        assert.ok(states > 0, 'estado por WebSocket'); assert.equal(hits.relay, 0);
+      }
+      assert.deepEqual(errors, []);
+      console.log('OK', blocked ? 'Cloudflare bloqueado: usa Render' : 'directo a Cloudflare: listado y sala', JSON.stringify(hits));
       await context.close();
-      console.log(`OK ${width}px: arranque 503, listado conservado, CORS real, sala WebSocket y escrituras sin reintento`);
-    }
+    }));
   } finally { await browser.close(); }
-})().catch(error => { console.error(error); process.exitCode = 1; });
+})().catch(e => { console.error(e); process.exitCode = 1; });

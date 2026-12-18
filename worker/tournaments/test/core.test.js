@@ -683,3 +683,33 @@ test('match entre dos a 3 partidas: no se limitan las rondas, colores alternos y
   assert.throws(() => createTournament({ title: 'Suizo de 20 rondas', minutes: 1, increment: 0, rounds: 20, capacity: 2 }, 'd'.repeat(24), 'h', NOW), /9 rondas/);
   assert.throws(() => createTournament({ title: 'Suizo disfrazado de match', minutes: 1, increment: 0, rounds: 20, capacity: 32, match: true }, 'd'.repeat(24), 'h', NOW), /dos jugadores/);
 });
+
+test('match por tramos: cada tramo con su tiempo y su ritmo; la partida en juego al cumplirse el tiempo cuenta', () => {
+  const segments = [{ duration: 2, minutes: 5, increment: 1 }, { duration: 1, minutes: 1, increment: 0 }];
+  const make = (extra = {}) => createTournament({ title: 'Match por tramos: A – B', format: 'swiss', capacity: 2, segments, ...extra }, 'e'.repeat(24), 'host', NOW);
+  const t = make(), a = joinTournament(t, 'Ana', 'secret-a', NOW), b = joinTournament(t, 'Beto', 'secret-b', NOW);
+  t.challenge = { white: b.id };
+  startTournament(t, NOW);
+  assert.equal(t.segmentEndsAt, NOW + 120000);
+  const live = () => t.games.find(g => !g.result), resign = at => act(t, live().black, false, { type: 'resign', game: live().id }, at);
+  assert.equal(live().whiteMs, 300000); assert.equal(live().white, b.id);
+  resign(NOW + 30000);
+  assert.equal(t.segment, 0); assert.equal(t.nextRoundAt, NOW + 40000);
+  advance(t, t.nextRoundAt); assert.equal(live().white, a.id, 'colores alternos');
+  advance(t, NOW + 130000); assert.ok(live(), 'cumplido el tiempo, la partida sigue');
+  act(t, live().white, false, { type: 'move', game: live().id, ply: 0, from: 'e2', to: 'e4' }, NOW + 131000);
+  assert.equal(t.games[1].whiteMs, 300000 - 91000 + 1000, 'incremento de su tramo');
+  resign(NOW + 140000);
+  assert.equal(t.status, 'between'); assert.equal(t.segment, 1); assert.equal(t.nextRoundAt, NOW + 170000);
+  advance(t, t.nextRoundAt);
+  assert.equal(live().whiteMs, 60000); assert.equal(live().segment, 1); assert.equal(t.segmentEndsAt, NOW + 230000);
+  // Quedan menos de 10 s de tramo: no da tiempo a otra partida y el match termina.
+  resign(NOW + 222000);
+  assert.equal(t.status, 'finished'); assert.equal(t.games.length, 3);
+  assert.equal(standings(t).reduce((sum, p) => sum + p.points, 0), 3);
+  assert.match(exportPgn(t, t.games[1].id), /TimeControl "300\+1"/); assert.match(exportPgn(t, t.games[2].id), /TimeControl "60\+0"/);
+  for (const [bad, message] of [[[], /1 a 20 tramos/], [Array(21).fill(segments[0]), /1 a 20 tramos/], [[{ ...segments[0], duration: 0 }], /Tramo 1: la duración/],
+    [[segments[0], { ...segments[1], minutes: 1.5 }], /Tramo 2/], [[{ ...segments[0], increment: 31 }], /incremento/], [[{ ...segments[0], duration: 180 }, { ...segments[0], duration: 121 }], /5 horas/]])
+    assert.throws(() => make({ segments: bad }), message);
+  assert.throws(() => make({ capacity: 8 }), /dos jugadores/);
+});

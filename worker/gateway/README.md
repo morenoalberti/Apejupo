@@ -1,5 +1,7 @@
 # Acceso alternativo a torneos
 
+**Desde el 18 de diciembre de 2026 es solo la vía de reserva.** `js/torneo-config.js` comprueba en cada página si la red del visitante llega al Worker de Cloudflare y lo usa directamente; pasa por Render únicamente cuando no llega. Ese día Render respondía 502 (`x-render-routing: no-deploy`) y la web, que dependía solo de esta puerta, dejó de mostrar los torneos. Prueba de las dos vías: `node scripts/test_tournament_connection.cjs`.
+
 Puerta HTTP y WebSocket al Worker existente de Apejupo. Permite servir las peticiones de torneos, cuentas y retos desde otro proveedor cuando las direcciones públicas de Cloudflare no responden desde una red. No copia almacenamiento, no registra contraseñas ni crea una segunda base de datos. Las sesiones y los permisos los sigue comprobando el Worker original.
 
 El destino es fijo; solo se admiten las rutas del servicio y los orígenes de la web. La conexión con el Worker conserva HTTPS y la verificación de certificados. No se sustituyen direcciones IP en los ordenadores de los visitantes.

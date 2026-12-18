@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { GameError, requireThat, createTournament, joinTournament } from './core.js';
+import { GameError, requireThat, cleanSegments, createTournament, joinTournament } from './core.js';
 
 // Retos entre cuentas: un único punto de encuentro con una conexión por pestaña de cada usuario con sesión.
 // Sirve para saber quién está en línea, entregar el reto al momento y, si se acepta, crear la partida
@@ -13,7 +13,7 @@ const MIN_GAMES = 5, MAX_GAMES = 20; // match: de 5 a 20 partidas seguidas entre
 const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 async function sha(value) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))].map(b => b.toString(16).padStart(2, '0')).join(''); }
 const key = nick => String(nick || '').trim().toLocaleLowerCase('es');
-const pub = c => ({ id: c.id, from: c.from.nick, to: c.to.nick, minutes: c.minutes, increment: c.increment, color: c.color, games: c.games || 1, revancha: !!c.revancha, expiresAt: c.expiresAt });
+const pub = c => ({ id: c.id, from: c.from.nick, to: c.to.nick, minutes: c.minutes, increment: c.increment, color: c.color, games: c.games || 1, ...(c.segments ? { segments: c.segments } : {}), revancha: !!c.revancha, expiresAt: c.expiresAt });
 
 export class ChallengeHub extends DurableObject {
   constructor(ctx, env) {
@@ -78,7 +78,7 @@ export class ChallengeHub extends DurableObject {
     return this.ctx.blockConcurrencyWhile(async () => {
       let b = null;
       try {
-        requireThat(typeof message === 'string' && message.length <= 1024, 'Mensaje no válido.');
+        requireThat(typeof message === 'string' && message.length <= 2048, 'Mensaje no válido.');
         try { b = JSON.parse(message); } catch { throw new GameError('Mensaje no válido.'); }
         requireThat(b && typeof b === 'object', 'Mensaje no válido.');
         const a = ws.deserializeAttachment() || {}, now = Date.now();
@@ -107,10 +107,12 @@ export class ChallengeHub extends DurableObject {
         }
         let list = await this.load(now);
         if (b.type === 'retar') {
-          const minutes = Number(b.minutes), increment = Number(b.increment), color = String(b.color || 'azar');
-          requireThat(MINUTES.includes(minutes) && INCREMENTS.includes(increment), 'Elige un ritmo válido.');
+          // Match por tramos: el ritmo lo pone cada tramo, no el reto.
+          const segments = b.segments === undefined ? null : cleanSegments(b.segments);
+          const { minutes, increment } = segments ? segments[0] : { minutes: Number(b.minutes), increment: Number(b.increment) }, color = String(b.color || 'azar');
+          requireThat(segments || MINUTES.includes(minutes) && INCREMENTS.includes(increment), 'Elige un ritmo válido.');
           requireThat(COLORS.includes(color), 'Elige un color válido.');
-          const games = b.games === undefined ? 1 : Number(b.games);
+          const games = segments || b.games === undefined ? 1 : Number(b.games);
           requireThat(games === 1 || (Number.isInteger(games) && games >= MIN_GAMES && games <= MAX_GAMES), `Un match puede ser de ${MIN_GAMES} a ${MAX_GAMES} partidas.`);
           requireThat(key(b.nick), 'Escribe el nick del jugador al que quieres retar.');
           requireThat(key(b.nick) !== key(me.nick), 'No puedes retarte a ti mismo.');
@@ -120,7 +122,7 @@ export class ChallengeHub extends DurableObject {
           // Un reto pendiente por persona: uno nuevo sustituye al anterior.
           for (const old of list.filter(c => c.from.id === me.id)) this.toUser(old.to.id, { type: 'retirado', id: old.id, nick: me.nick });
           list = list.filter(c => c.from.id !== me.id);
-          const c = { id: hex(8), from: me, fromTag: a.tag, to: target, minutes, increment, color, games, revancha: b.revancha === true, createdAt: now, expiresAt: now + RETO_MS };
+          const c = { id: hex(8), from: me, fromTag: a.tag, to: target, minutes, increment, color, games, ...(segments ? { segments } : {}), revancha: b.revancha === true, createdAt: now, expiresAt: now + RETO_MS };
           list.push(c); await this.save(list);
           this.toUser(target.id, { type: 'reto', reto: pub(c) });
           this.toUser(me.id, { type: 'enviado', reto: pub(c) });
@@ -167,8 +169,8 @@ export class ChallengeHub extends DurableObject {
   }
   async createGame(c, now) {
     const id = hex(12), tokens = { from: hex(32), to: hex(32) };
-    const games = c.games || 1, kind = games > 1 ? `Match a ${games}` : c.revancha ? 'Revancha' : 'Reto';
-    const t = createTournament({ title: `${kind}: ${c.from.nick} – ${c.to.nick}`, format: 'swiss', minutes: c.minutes, increment: c.increment, rounds: games, capacity: 2, match: games > 1 }, id, await sha(hex(32)), now);
+    const games = c.games || 1, kind = c.segments ? 'Match por tramos' : games > 1 ? `Match a ${games}` : c.revancha ? 'Revancha' : 'Reto';
+    const t = createTournament({ title: `${kind}: ${c.from.nick} – ${c.to.nick}`, format: 'swiss', minutes: c.minutes, increment: c.increment, rounds: games, capacity: 2, match: games > 1, segments: c.segments || null }, id, await sha(hex(32)), now);
     const pf = joinTournament(t, '', await sha(tokens.from), now, '', c.from);
     const pt = joinTournament(t, '', await sha(tokens.to), now, '', c.to);
     const fromWhite = c.color === 'w' ? true : c.color === 'b' ? false : crypto.getRandomValues(new Uint8Array(1))[0] < 128;

@@ -223,4 +223,4 @@ addEventListener('apejupo:cuenta', () => checkAdmin());
 renderChip(); refresh(); checkAdmin();
 
 // Retos entre jugadores: conexión en vivo y aviso «X te reta» en todas las páginas.
-import './retos.js?v=20261115-match1';
+import './retos.js?v=20261218-tramos1';

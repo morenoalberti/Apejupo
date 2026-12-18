@@ -1,6 +1,6 @@
 import { Chess } from '../assets/chess/chess.js';
-import { session, currentUser, openAuth } from './cuenta.js?v=20261122-conexion1';
-import { send as sendReto } from './retos.js?v=20261115-match1';
+import { session, currentUser, openAuth } from './cuenta.js?v=20261218-tramos1';
+import { send as sendReto } from './retos.js?v=20261218-tramos1';
 import { searchPlayers, findExact, warmUp, birthYears, reportRatings } from './torneo-elo.js?v=20261119-trf1';
 import { createPrizePanel } from './torneo-premios.js?v=20261119-condiciones';
 import { createTrfPanel } from './torneo-trf.js?v=20261119-trf4';
@@ -121,7 +121,8 @@ const gameScore = (t, s, n = 1) => { const [w, d] = SCORING[t?.scoring] || SCORI
 const pointsOf = p => p.score ?? p.points;
 const presencial = t => t?.mode === 'presencial';
 function duration(minutes) { return minutes % 60 ? (minutes > 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`) : `${minutes / 60} h`; }
-const isMatch = t => !!t.challenge && t.rounds > 1;
+const isMatch = t => !!t.challenge && (t.rounds > 1 || !!t.segments);
+const paceText = s => `${s.minutes}+${s.increment}`;
 // Quien ha salido del torneo no aparece en las listas ni en los contadores hasta que vuelve a entrar
 // (en la clasificación final sí, con sus puntos).
 const listed = t => t.standings.filter(p => !p.paused || t.status === 'finished');
@@ -147,7 +148,7 @@ function systemLabel(t) {
   if (closed(t)) return 'Round-Robin' + (t.rounds ? ` · ${t.rounds} rondas` : ' (todos contra todos)');
   return `Sistema suizo · ${t.rounds} ${t.rounds === 1 ? 'ronda' : 'rondas'}`;
 }
-function formatLabel(t) { return t.challenge ? (isMatch(t) ? `Match a ${t.rounds} partidas` : 'Reto') : arena(t) ? `Arena de ${duration(t.duration)}` : t.format === 'double-closed' ? 'Round-Robin doble vuelta' : closed(t) ? (t.rounds ? `Round-Robin a ${t.rounds} rondas` : 'Round-Robin: todos contra todos') : `${t.rounds} rondas`; }
+function formatLabel(t) { return t.challenge ? (t.segments ? 'Match por tramos' : isMatch(t) ? `Match a ${t.rounds} partidas` : 'Reto') : arena(t) ? `Arena de ${duration(t.duration)}` : t.format === 'double-closed' ? 'Round-Robin doble vuelta' : closed(t) ? (t.rounds ? `Round-Robin a ${t.rounds} rondas` : 'Round-Robin: todos contra todos') : `${t.rounds} rondas`; }
 // «Salir del torneo» (pausa) ↔ «Entrar en el torneo» (play): cambian el texto y el icono, no el botón entero
 const PAUSE_ICON = '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>', PLAY_ICON = '<path d="M7 5v14l11-7z"/>';
 function pauseButton(id, paused) {
@@ -565,6 +566,7 @@ function renderDuel(t) {
   const ended = ['finished', 'cancelled'].includes(t.status);
   const phase = t.status === 'finished' ? 'Match terminado' : t.status === 'cancelled' ? 'Match cancelado'
     : t.status === 'waiting' ? 'Esperando al rival' : t.status === 'between' ? 'Entre partidas' : 'En juego';
+  if (t.segments) { renderSegmentDuel(t, p, q, row, phase, ended, history); return; }
   const rounds = Array.from({ length: t.rounds }, (_, i) => {
     const game = t.games.find(g => !g.bye && g.round === i + 1);
     const live = !ended && t.status === 'playing' && game && !game.result;
@@ -584,6 +586,32 @@ function renderDuel(t) {
     <p class="to-match-caption">${p.id === t.me ? 'Tus puntos' : `Puntos de ${esc(p.name)}`} por partida · <span>● En juego</span></p>
     ${result ? `<p class="to-match-result" role="status">${result}</p>` : ''}
     <details class="to-match-history"><summary>Historial entre los dos</summary>${history}</details>`;
+}
+// Match por tramos: tramo en curso con el tiempo que le queda, marcador total y resultado de cada tramo.
+function renderSegmentDuel(t, p, q, row, phase, ended, history) {
+  const half = x => String(x).replace('.5', '½').replace(/^0½$/, '½');
+  const items = t.segments.map((s, i) => {
+    const games = t.games.filter(g => !g.bye && g.result && g.segment === i);
+    const points = games.reduce((sum, g) => sum + (g.result === '1/2-1/2' ? .5 : (g.result === '1-0' ? g.white : g.black) === p.id ? 1 : 0), 0);
+    const current = !ended && t.status !== 'waiting' && i === t.segment;
+    return `<li class="${current ? 'live' : games.length ? '' : 'pending'}"${current ? ' aria-current="step"' : ''}><span><b translate="no">${paceText(s)}</b> <small translate="no">${duration(s.duration)}</small></span><strong translate="no">${games.length ? `${half(points)} – ${half(games.length - points)}` : '—'}</strong></li>`;
+  }).join('');
+  const result = t.status !== 'finished' ? '' : p.points === q.points ? 'El match termina en empate.' : `${esc(p.points > q.points ? p.name : q.name)} gana el match.`;
+  $('to-duel-body').innerHTML = `<h2 class="to-match-title">Match por tramos</h2>
+    <p class="to-match-phase">${ended || t.status === 'waiting' ? phase : `Tramo ${t.segment + 1} de ${t.segments.length} · ${phase}`}</p>
+    <p class="to-seg-clock" id="to-seg-clock" role="timer" aria-live="off" hidden><span></span><strong translate="no"></strong></p>
+    <p class="to-duel-h">Marcador del match</p><ul class="to-duel-score">${row(p, p.points)}${row(q, q.points)}</ul>
+    <p class="to-duel-h to-seg-h">Por tramos</p><ol class="to-seg-list">${items}</ol>
+    ${result ? `<p class="to-match-result" role="status">${result}</p>` : ''}
+    <details class="to-match-history"><summary>Historial entre los dos</summary>${history}</details>`;
+}
+function updateSegmentClock(t, now) {
+  const el = t.segments && $('to-seg-clock'); if (!el) return;
+  el.hidden = !t.segmentEndsAt || !['playing', 'between'].includes(t.status);
+  if (el.hidden) return;
+  const left = t.segmentEndsAt - now, s = Math.ceil(left / 1000), label = left > 0 ? 'El tramo termina en' : 'Última partida del tramo';
+  if (el.firstElementChild.textContent !== label && el.dataset.label !== label) { el.dataset.label = label; el.firstElementChild.textContent = label; }
+  el.lastElementChild.textContent = left <= 0 ? '' : s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 function renderPodium() {
   // Presencial: sin podio; la clasificación final ya ordena a todos.
@@ -998,7 +1026,7 @@ $('to-rematch').addEventListener('click', () => {
   const g = state?.game; if (!g) return;
   if (rematch) { sendReto({ type: 'cancelar', id: rematch.id }); rematch = null; rematchNote('Revancha cancelada.'); renderControls(); return; }
   const mine = g.white === state.me ? 'w' : 'b', rival = name(mine === 'w' ? g.black : g.white);
-  if (!sendReto({ type: 'retar', nick: rival, minutes: state.minutes, increment: state.increment, games: isMatch(state) ? state.rounds : 1, color: mine === 'w' ? 'b' : 'w', revancha: true })) { rematchNote('Sin conexión con el servidor. Espera un momento y vuelve a probar.'); return; }
+  if (!sendReto({ type: 'retar', nick: rival, minutes: state.minutes, increment: state.increment, ...(state.segments ? { segments: state.segments } : { games: isMatch(state) ? state.rounds : 1 }), color: mine === 'w' ? 'b' : 'w', revancha: true })) { rematchNote('Sin conexión con el servidor. Espera un momento y vuelve a probar.'); return; }
   $('to-rematch').disabled = true; rematchNote('Enviando…');
 });
 addEventListener('apejupo:retos', ({ detail: m }) => {
@@ -1330,18 +1358,19 @@ function updateClocks() {
   roundCountdown.hidden = (!between && !starting) || !connected || roomGone;
   if (between || starting) {
     const seconds = Math.max(0, Math.ceil(((starting ? t.launchAt : t.nextRoundAt) - now) / 1000));
-    $('to-round-countdown-label').textContent = starting ? 'El torneo empieza en' : `${t.challenge ? 'La partida' : 'La ronda'} ${t.round + 1} empieza en`;
+    $('to-round-countdown-label').textContent = starting ? 'El torneo empieza en' : t.segments && !t.segmentEndsAt ? `El tramo ${t.segment + 1} (${paceText(t.segments[t.segment])}) empieza en` : `${t.challenge ? 'La partida' : 'La ronda'} ${t.round + 1} empieza en`;
     $('to-round-countdown-value').textContent = seconds;
   }
   // En la sala de espera la cuenta atrás grande ya dice cuándo empieza.
   $('to-phase').textContent = isMatch(t) && t.status === 'between' ? 'Entre partidas'
-    : isMatch(t) && t.status === 'playing' ? `Partida ${t.round} de ${t.rounds}`
+    : isMatch(t) && t.status === 'playing' ? (t.segments ? `Tramo ${t.segment + 1} de ${t.segments.length}` : `Partida ${t.round} de ${t.rounds}`)
     : isMatch(t) && t.status === 'finished' ? 'Match terminado'
     : t.status === 'waiting' || t.challenge ? ''
     : arena(t) && t.status === 'playing' ? (closing ? 'Tiempo cumplido: esperando las últimas partidas, que cuentan para la clasificación final' : t.pairingsCloseAt && now >= t.pairingsCloseAt ? (me?.active && !me.playing ? 'Ya no hay emparejamientos nuevos' : '') : me?.active && !me.playing && !me.paused ? 'Buscando rival…' : '')
     : t.status === 'between' ? (presencial(t) ? `Ronda ${t.round} completada · Esperando a la organización` : `Ronda ${t.round} completada`) : t.status === 'playing' ? `Ronda ${t.round} de ${t.rounds}` : t.status === 'finished' ? '' : 'Torneo cancelado'; // terminado: sin rótulo (ya lo dice la etiqueta «Finalizado»)
   // «Buscando rival…» ya sale más abajo (en el panel de espera): junto a «Termina en» no se repite.
   $('to-phase').hidden = $('to-phase').textContent === 'Buscando rival…';
+  updateSegmentClock(t, now);
   // Cuenta atrás grande del arena, como en Lichess.
   const counting = arena(t) && t.status === 'playing' && now < t.endsAt;
   $('to-countdown').hidden = !counting;
