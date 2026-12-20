@@ -713,3 +713,49 @@ test('match por tramos: cada tramo con su tiempo y su ritmo; la partida en juego
     assert.throws(() => make({ segments: bad }), message);
   assert.throws(() => make({ capacity: 8 }), /dos jugadores/);
 });
+test('Match por tramos: la pausa acordada para todos los relojes', () => {
+  const segments = [{ duration: 2, minutes: 1, increment: 0 }, { duration: 1, minutes: 1, increment: 0 }];
+  const t = createTournament({ title: 'Match por tramos: A – B', format: 'swiss', capacity: 2, segments }, 'f'.repeat(24), 'host', NOW);
+  const a = joinTournament(t, 'Ana', 'secret-a', NOW), b = joinTournament(t, 'Beto', 'secret-b', NOW);
+  t.challenge = { white: a.id }; startTournament(t, NOW);
+  const live = () => t.games.find(g => !g.result), does = (p, type, at, extra = {}) => act(t, p.id, false, { type, ...extra }, at);
+  does(a, 'hold-ask', NOW + 1000);
+  assert.throws(() => does(a, 'hold-accept', NOW + 1000), /ya no pide/, 'no se acepta la propia');
+  does(b, 'hold-decline', NOW + 2000); assert.ok(!t.hold);
+  assert.throws(() => does(a, 'hold-ask', NOW + 3000), /Espera/);
+  does(b, 'hold-ask', NOW + 4000); advance(t, NOW + 5000); assert.ok(t.hold, 'sigue pedida'); assert.ok(live());
+  does(b, 'hold-decline', NOW + 5000); assert.ok(!t.hold, 'quien la pide puede retirarla');
+  const u = createTournament({ title: 'Match por tramos: A – B', format: 'swiss', capacity: 2, segments }, 'a'.repeat(24), 'host', NOW);
+  const c = joinTournament(u, 'Ana', 'secret-a', NOW), d = joinTournament(u, 'Beto', 'secret-b', NOW);
+  u.challenge = { white: c.id }; startTournament(u, NOW);
+  const go = (p, type, at, extra = {}) => act(u, p.id, false, { type, ...extra }, at), game = () => u.games.find(g => !g.result);
+  go(c, 'hold-ask', NOW + 5000); go(d, 'hold-accept', NOW + 10000);
+  assert.equal(advance(u, NOW + 600000), false, 'en pausa no cae la bandera'); assert.ok(game());
+  assert.equal(nextAlarm(u, NOW + 10000), NOW + 10000 + 3600000);
+  assert.throws(() => go(c, 'move', NOW + 20000, { game: game().id, ply: 0, from: 'e2', to: 'e4' }), /en pausa/);
+  assert.throws(() => go(c, 'offer-draw', NOW + 20000, { game: game().id }), /en pausa/);
+  assert.equal(sharedSnapshot(u, NOW + 20000).hold.since, NOW + 10000);
+  go(c, 'hold-resume', NOW + 605000); assert.equal(nextAlarm(u, NOW + 605000), NOW + 610000);
+  assert.equal(advance(u, NOW + 610000), true); assert.ok(!u.hold);
+  assert.equal(u.segmentEndsAt, NOW + 120000 + 600000);
+  go(c, 'move', NOW + 611000, { game: game().id, ply: 0, from: 'e2', to: 'e4' });
+  assert.equal(game().whiteMs, 60000 - 11000, 'solo cuenta el tiempo fuera de la pausa');
+  // Pausa entre partidas: se conserva la cuenta atrás.
+  go(d, 'resign', NOW + 612000, { game: game().id }); assert.equal(u.nextRoundAt, NOW + 622000);
+  go(d, 'hold-ask', NOW + 613000); go(c, 'hold-accept', NOW + 614000); go(d, 'hold-resume', NOW + 700000); go(c, 'hold-resume', NOW + 702000);
+  advance(u, NOW + 705000); assert.equal(u.status, 'between'); assert.equal(u.nextRoundAt, NOW + 622000 + 91000);
+  // Abandonar en pausa la termina.
+  advance(u, u.nextRoundAt); const now = NOW + 720000; go(c, 'hold-ask', now); go(d, 'hold-accept', now + 1000); go(c, 'resign', now + 50000, { game: game().id });
+  assert.ok(!u.hold); assert.equal(u.games.at(-1).reason, 'Abandono');
+  // Nadie contesta en un minuto: la petición caduca. Nadie reanuda en una hora: sigue sola.
+  const v = createTournament({ title: 'Match por tramos: A – B', format: 'swiss', capacity: 2, segments: [{ duration: 20, minutes: 10, increment: 0 }] }, 'b'.repeat(24), 'host', NOW);
+  const e = joinTournament(v, 'Ana', 'secret-a', NOW), f = joinTournament(v, 'Beto', 'secret-b', NOW);
+  v.challenge = { white: e.id }; startTournament(v, NOW);
+  act(v, e.id, false, { type: 'hold-ask' }, NOW + 1000); assert.equal(nextAlarm(v, NOW + 1000), NOW + 61000);
+  assert.equal(advance(v, NOW + 61000), true); assert.ok(!v.hold);
+  act(v, f.id, false, { type: 'hold-ask' }, NOW + 62000); act(v, e.id, false, { type: 'hold-accept' }, NOW + 63000);
+  advance(v, NOW + 63000 + 3600000); assert.ok(!v.hold); assert.equal(v.segmentEndsAt, NOW + 1200000 + 3600000);
+  // Un torneo normal no tiene esta pausa.
+  const w = createTournament({ title: 'Torneo suizo', minutes: 5, increment: 0, rounds: 3, capacity: 8 }, 'c'.repeat(24), 'host', NOW), x = joinTournament(w, 'Ana', 'secret-a', NOW);
+  assert.throws(() => act(w, x.id, false, { type: 'hold-ask' }, NOW), /no se puede pausar/);
+});

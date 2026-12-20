@@ -55,6 +55,8 @@ No hay cuentas verificadas, clasificación Elo, premios, chat ni detección auto
 - En la sala de un reto solo se ve el tablero bajo la cabecera de la web, y al lado el **marcador entre los dos** (victorias de cada uno y tablas). Se guarda en `AccountStore` (tabla `duels`, cada partida una sola vez) y sigue sumando en las revanchas y en los retos futuros. Si se borra una cuenta, se borran sus marcadores.
 - Al terminar, los dos tienen el botón **Revancha**: manda un reto con el mismo ritmo y los colores cambiados, que el rival ve como «X te pide la revancha».
 
+**Pausa del match por tramos**: `hold-ask` la pide, `hold-accept` / `hold-decline` responde el rival (caduca al minuto) y `hold-resume` la termina, con 5 s de aviso. Mientras `hold.since` existe no corre ningún reloj; al reanudar se desplazan `lastAt`, `segmentEndsAt` y `nextRoundAt`. Se reanuda sola al cabo de una hora.
+
 **Match por tramos** (`match-tramos.html`, menú Torneos, tras Retar): el reto lleva `segments` (de 1 a 20 tramos; cada uno con duración de 1 a 180 min, 1–60 min por jugador y 0–30 s de incremento; 5 h en total). Las pausas gastan tiempo del tramo, la partida en juego al cumplirse se termina y cuenta, y los puntos de todos los tramos se suman. Prueba con los dos servidores locales: `node scripts/test_match_tramos.cjs`.
 
 Prueba: `npm run test:retos` (dos clientes: reto a desconectado, rechazo, aceptación, colores, inicio automático y revancha).

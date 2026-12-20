@@ -27,6 +27,18 @@ export function cleanSegments(value) {
   return segments;
 }
 export const RETENTION_MS = 30 * 86400000;
+// Pausa de un match por tramos: la pide uno y la acepta el otro. Con t.hold.since todo está parado (reloj de la partida,
+// del tramo y cuenta atrás); cualquiera de los dos reanuda. Si nadie lo hace en una hora, sigue sola.
+export const HOLD_ASK_MS = 60000, HOLD_RESUME_MS = 5000, HOLD_MAX_MS = 3600000;
+const holdEnd = t => t.hold.resumeAt || t.hold.since + HOLD_MAX_MS;
+function releaseHold(t, at) {
+  if (!t.hold) return;
+  const lost = t.hold.since ? Math.max(0, at - t.hold.since) : 0;
+  for (const g of t.games) if (!g.result) g.lastAt += lost;
+  if (t.segmentEndsAt) t.segmentEndsAt += lost;
+  if (t.nextRoundAt) t.nextRoundAt += lost;
+  delete t.hold;
+}
 const INITIAL_FEN = new Chess().fen();
 const engines = new WeakMap();
 
@@ -591,7 +603,7 @@ export function canPossiblyMate(chess, color) {
   return true;
 }
 export function expireGames(t, now = Date.now()) {
-  if (isPresencial(t)) return false;
+  if (isPresencial(t) || t.hold?.since) return false;
   let changed = false;
   for (const g of t.games) {
     if (g.result) continue;
@@ -609,7 +621,12 @@ export function expireGames(t, now = Date.now()) {
   return changed;
 }
 export function advance(t, now = Date.now()) {
-  let changed = expireGames(t, now);
+  let resumed = false;
+  if (t.hold?.since) {
+    if (now < holdEnd(t)) return false;
+    releaseHold(t, holdEnd(t)); resumed = true;
+  } else if (t.hold && now >= t.hold.until) { delete t.hold; resumed = true; }
+  let changed = expireGames(t, now) || resumed;
   if (t.status === 'waiting' && t.launchAt) {
     if (now < t.launchAt) return changed;
     const minimum = t.launchMinimum || 2;
@@ -653,6 +670,8 @@ export function advance(t, now = Date.now()) {
 export const MIN_SCHEDULED_PLAYERS = 4, START_GRACE_MS = 10 * 60000;
 export function nextAlarm(t, now = Date.now()) {
   const times = [t.expiresAt];
+  if (t.hold?.since) return Math.min(t.expiresAt, holdEnd(t));
+  if (t.hold) times.push(t.hold.until);
   if (t.status === 'waiting' && t.launchAt) times.push(t.launchAt);
   else if (!isPresencial(t) && t.status === 'waiting' && t.startsAt) {
     times.push(t.challenge ? t.startsAt : now < t.startsAt - WELCOME_MS ? t.startsAt - WELCOME_MS : now < t.startsAt ? t.startsAt : t.startsAt + START_GRACE_MS);
@@ -812,6 +831,31 @@ export function act(t, playerId, host, action, now = Date.now()) {
     requireThat(isArena(t) && ['waiting', 'playing'].includes(t.status) && p.active, 'Ahora no se puede pausar.');
     p.paused = action.type === 'pause'; return;
   }
+  if (action.type.startsWith('hold-')) {
+    requireThat(t.segments && p.active && ['playing', 'between'].includes(t.status), 'Ahora no se puede pausar.');
+    const asked = t.hold && !t.hold.since;
+    if (action.type === 'hold-ask') {
+      requireThat(!t.hold, 'La pausa ya está pedida.', 409);
+      requireThat(now >= (t.holdWait?.[p.id] || 0), 'Espera un momento antes de volver a pedir la pausa.', 429);
+      t.hold = { by: p.id, until: now + HOLD_ASK_MS };
+    } else if (action.type === 'hold-accept') {
+      requireThat(asked && t.hold.by !== p.id, 'Tu rival ya no pide la pausa.', 409);
+      t.hold = { by: t.hold.by, since: now };
+    } else if (action.type === 'hold-decline') {
+      requireThat(asked, 'La pausa ya no está pedida.', 409);
+      t.holdWait = { ...t.holdWait, [t.hold.by]: now + (t.hold.by === p.id ? 10000 : HOLD_ASK_MS) };
+      delete t.hold;
+    } else if (action.type === 'hold-resume') {
+      requireThat(t.hold?.since, 'El match no está en pausa.', 409);
+      t.hold.resumeAt ??= now + HOLD_RESUME_MS;
+    } else throw new GameError('Acción no válida.');
+    return;
+  }
+  // En pausa solo se puede abandonar o retirarse: entonces los relojes se ajustan y la pausa termina.
+  if (t.hold?.since) {
+    requireThat(['resign', 'withdraw'].includes(action.type), 'El match está en pausa.', 409);
+    releaseHold(t, now);
+  }
   if (action.type === 'withdraw') {
     if (t.status === 'waiting') { t.players = t.players.filter(x => x !== p); return; }
     requireThat(['playing', 'between'].includes(t.status) && p.active, 'No puedes retirarte ahora.');
@@ -909,7 +953,7 @@ export function gameDetail(g) { return g ? { ...g, legal: legalFor(g) } : null; 
 // recalcula la clasificación para cada espectador).
 export function sharedSnapshot(t, now = Date.now()) {
   return { type: 'state', ...summary(t), revision: t.revision, serverNow: now, nextRoundAt: t.nextRoundAt,
-    finishedAt: t.finishedAt, notice: t.notice,
+    finishedAt: t.finishedAt, notice: t.notice, ...(t.segments ? { hold: ['playing', 'between'].includes(t.status) && t.hold || null } : {}),
     standings: standings(t).map(({ opponents, colors, seed, ...p }) => p),
     schedule: closedSchedule(t),
     games: t.games.map(g => ({ id: g.id, round: g.round, white: g.white, black: g.black, result: g.result, reason: g.reason, bye: g.bye, ...(g.rest ? { rest: true } : {}), ...(t.segments ? { segment: g.segment } : {}),

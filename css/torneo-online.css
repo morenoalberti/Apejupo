@@ -1270,3 +1270,20 @@ body.to-watching .to-room-bar #to-connection, body.to-watching .to-room-bar #to-
 .to-seg-list strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .to-seg-list .live { border-color: var(--blue); background: #3b82f61a; }
 .to-seg-list .pending { color: var(--muted); }
+/* Pausa del match por tramos: un solo botón y el tablero tapado mientras todo está parado. */
+#to-hold-button { display: inline-flex; align-items: center; gap: 5px; border-radius: 8px; font-weight: 600; border: 1px solid #f59e0b66; color: #fcd34d; background: #f59e0b1f; transition: background .15s, color .15s; }
+#to-hold-button[hidden], #to-offer[hidden], #to-resign[hidden] { display: none; }
+#to-hold-button:focus-visible { background: #d97706; border-color: #f59e0b; color: #fff; }
+#to-hold-button.asked { border-style: dashed; }
+#to-hold-button.on { background: #16a34a; border-color: #22c55e; color: #fff; }
+@media (hover: hover) { #to-hold-button:not(.on):hover:not(:disabled) { background: #d97706; border-color: #f59e0b; color: #fff; } #to-hold-button.on:hover:not(:disabled) { background: #15803d; } }
+@media (prefers-color-scheme: light) { #to-hold-button:not(.on):not(:hover):not(:focus-visible) { color: #92400e; } }
+.to-hold-cover { position: absolute; inset: 0; z-index: 19; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; text-align: center; border-radius: 8px; color: #e8eefc; background: radial-gradient(circle at 50% 40%, #1e3354, #0b1526); }
+.to-hold-cover[hidden], .to-hold-note[hidden] { display: none; }
+.to-hold-cover svg { color: #fbbf24; }
+.to-hold-cover strong { font-size: 1.5rem; }
+.to-hold-cover span { color: #b6c4de; }
+.to-hold-cover b { min-height: 1em; font-size: 3rem; line-height: 1; color: #fbbf24; font-variant-numeric: tabular-nums; }
+.to-hold-note { position: absolute; z-index: 20; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; max-width: 90%; padding: 14px 18px; border: 1px solid #f59e0b88; border-radius: 12px; color: #fff; background: #16243bf2; box-shadow: 0 16px 40px #000a; font-weight: 600; text-align: center; }
+/* Las preguntas sobre el tablero (tablas y pausa) tienen fondo oscuro también con el tema claro. */
+.to-board-wrap .to-draw-offer .to-draw-title, .to-board-wrap .to-draw-offer .btn-ghost { color: #e8eefc; }

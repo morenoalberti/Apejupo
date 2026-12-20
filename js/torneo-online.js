@@ -598,7 +598,7 @@ function renderSegmentDuel(t, p, q, row, phase, ended, history) {
   }).join('');
   const result = t.status !== 'finished' ? '' : p.points === q.points ? 'El match termina en empate.' : `${esc(p.points > q.points ? p.name : q.name)} gana el match.`;
   $('to-duel-body').innerHTML = `<h2 class="to-match-title">Match por tramos</h2>
-    <p class="to-match-phase">${ended || t.status === 'waiting' ? phase : `Tramo ${t.segment + 1} de ${t.segments.length} · ${phase}`}</p>
+    <p class="to-match-phase">${ended || t.status === 'waiting' ? phase : `Tramo ${t.segment + 1} de ${t.segments.length} · ${onHold() ? 'En pausa' : phase}`}</p>
     <p class="to-seg-clock" id="to-seg-clock" role="timer" aria-live="off" hidden><span></span><strong translate="no"></strong></p>
     <p class="to-duel-h">Marcador del match</p><ul class="to-duel-score">${row(p, p.points)}${row(q, q.points)}</ul>
     <p class="to-duel-h to-seg-h">Por tramos</p><ol class="to-seg-list">${items}</ol>
@@ -755,7 +755,7 @@ function showEval(job) {
 }
 function updateMiniClocks() {
   if (!boardsMode) return;
-  const now = Date.now() + offset;
+  const now = onHold() ? state.hold.since : Date.now() + offset;
   for (const el of $('to-boards-grid').querySelectorAll('[data-clock]')) {
     const [id, color] = el.dataset.clock.split(':'), g = state.games.find(x => x.id === id);
     if (!g || g.result) continue;
@@ -1000,15 +1000,18 @@ function renderControls() {
   $('to-withdraw').disabled = !connected;
   $('to-join-form').querySelector('button').disabled = !connected;
   const g = t.game, ownGame = g && (g.white === t.me || g.black === t.me);
-  $('to-game-actions').hidden = !g || !ownGame || !!g.result;
-  $('to-offer').disabled = !connected || g?.offer === t.me || pending;
+  const over = !g || !ownGame || !!g.result;
+  renderHold(t, !!mine?.active, ended);
+  $('to-game-actions').hidden = over && $('to-hold-button').hidden;
+  $('to-resign').hidden = $('to-offer').hidden = over;
+  $('to-offer').disabled = !connected || onHold() || g?.offer === t.me || pending;
   const offerLabel = g?.offer === t.me ? 'Tablas ofrecidas al rival' : 'Ofrecer tablas';
   $('to-offer').title = offerLabel; $('to-offer').setAttribute('aria-label', offerLabel);
   $('to-resign').disabled = !connected || pending;
   const color = g && (g.white === t.me ? 'w' : g.black === t.me ? 'b' : null), berserked = color && (color === 'w' ? g.berserkW : g.berserkB);
   $('to-berserk').hidden = !arena(t) || !color || !!g.result || !!berserked || g.moves.length >= (color === 'w' ? 1 : 2);
   $('to-berserk').disabled = !connected || pending;
-  $('to-draw-offer').hidden = !g || !!g.result || !ownGame || !g.offer || g.offer === t.me;
+  $('to-draw-offer').hidden = !g || !!g.result || !ownGame || !g.offer || g.offer === t.me || !!t.hold;
   $('to-accept').disabled = !connected; $('to-decline').disabled = !connected;
   $('to-all-pgn').hidden = presencial(t) || !ended || !t.games.some(g => !g.bye);
   $('to-analyze-games').hidden = $('to-all-pgn').hidden;
@@ -1041,9 +1044,9 @@ addEventListener('apejupo:retos', ({ detail: m }) => {
 });
 function watch(id) { selected = null; replay = null; replayPly = null; boardKey = ''; manualFlip = false; send({ type: 'watch', game: id }); }
 function myColor() { const g = state?.game; return !g ? null : g.white === state.me ? 'w' : g.black === state.me ? 'b' : null; }
-function canMove() { return !!state?.game && connected && !pending && !state.game.result && myColor() === state.game.turn; }
+function canMove() { return !!state?.game && connected && !pending && !onHold() && !state.game.result && myColor() === state.game.turn; }
 // Se puede premover cuando juegas esta partida y no te toca (o tu jugada aún no la ha confirmado el servidor).
-function canPremove() { const g = state?.game; return !!g && connected && !g.result && !replay && !!myColor() && !canMove(); }
+function canPremove() { const g = state?.game; return !!g && connected && !g.result && !replay && !onHold() && !!myColor() && !canMove(); }
 function shownFen() { const g = state.game; return optimistic?.game === g.id ? optimistic.fen : g.fen; }
 // Destinos de un premovimiento: todo lo que alcanza la pieza sin mirar qué hay en medio ni en la casilla (también las propias,
 // para recapturar), porque el rival aún va a mover. Al llegar tu turno solo se juega si es legal.
@@ -1124,7 +1127,7 @@ function renderGame() {
   // Nombre con el ELO detrás (los invitados, sin ELO).
   $('to-player-top').querySelector('span').innerHTML = `${top === 'w' ? '♔' : '♚'} ${nameEloHtml(top === 'w' ? g.white : g.black)}${esc(bz(top))}`;
   $('to-player-bottom').querySelector('span').innerHTML = `${bottom === 'w' ? '♔' : '♚'} ${nameEloHtml(bottom === 'w' ? g.white : g.black)}${esc(bz(bottom))}`;
-  const status = g.result ? `${g.result.replace('1/2-1/2', '½–½')} · ${g.reason}` : pending ? 'Turno de tu rival' : !connected ? 'Recuperando conexión. Tu reloj sigue corriendo.' : canMove() ? 'Tu turno' : own ? 'Turno de tu rival' : `Juegan ${g.turn === 'w' ? 'blancas' : 'negras'}`;
+  const status = onHold() ? 'Match en pausa' : g.result ? `${g.result.replace('1/2-1/2', '½–½')} · ${g.reason}` : pending ? 'Turno de tu rival' : !connected ? 'Recuperando conexión. Tu reloj sigue corriendo.' : canMove() ? 'Tu turno' : own ? 'Turno de tu rival' : `Juegan ${g.turn === 'w' ? 'blancas' : 'negras'}`;
   // Con la partida terminada, el resultado se ve en grande sobre el tablero, como una marca de agua.
   if (g.result) $('to-board').dataset.result = g.result.replace('1/2-1/2', '½–½'); else delete $('to-board').dataset.result;
   $('to-game-status').textContent = status; $('to-game-status').classList.toggle('my-turn', canMove());
@@ -1345,9 +1348,39 @@ function renderStartClock(seconds, mode) {
   });
   el.setAttribute('aria-label', units.map(([value, label]) => `${value} ${label}`).join(', '));
 }
+// Pausa del match por tramos (t.hold). El mismo botón la pide, la retira y reanuda; el rival responde sobre el tablero.
+const onHold = () => !!state?.hold?.since;
+let holdAsked = false;
+function renderHold(t, player, ended) {
+  const h = t.hold, box = $('to-hold'), button = $('to-hold-button');
+  const can = !!t.segments && player && !ended && ['playing', 'between'].includes(t.status);
+  button.hidden = !can; $('to-hold-cover').hidden = !h?.since;
+  box.hidden = !can || !h || !!h.since || h.by === t.me;
+  if (can) {
+    const label = h?.resumeAt ? 'Reanudando…' : h?.since ? 'Reanudar' : h ? (h.by === t.me ? 'Pausa pedida' : 'Pausa') : 'Pausa';
+    button.querySelector('span').textContent = label;
+    button.querySelector('svg').innerHTML = h?.since ? PLAY_ICON : PAUSE_ICON;
+    button.title = h && !h.since && h.by === t.me ? 'Pulsa otra vez para retirar la petición' : label;
+    button.classList.toggle('on', !!h?.since); button.classList.toggle('asked', !!h && !h.since && h.by === t.me);
+    button.disabled = !connected || !!h?.resumeAt || !!h && !h.since && h.by !== t.me;
+    for (const id of ['to-hold-yes', 'to-hold-no']) $(id).disabled = !connected;
+    // Petición sin aceptar (rechazada o caducada): se avisa a quien la pidió.
+    if (holdAsked && !h) { $('to-hold-note').hidden = false; clearTimeout(renderHold.timer); renderHold.timer = setTimeout(() => { $('to-hold-note').hidden = true; }, 5000); }
+    if (h) $('to-hold-note').hidden = true;
+    holdAsked = !!h && !h.since && h.by === t.me;
+  } else { $('to-hold-note').hidden = true; holdAsked = false; }
+}
+function updateHold(t) {
+  if (!t.hold?.since) return;
+  const left = t.hold.resumeAt ? Math.max(0, Math.ceil((t.hold.resumeAt - Date.now() - offset) / 1000)) : null;
+  $('to-hold-text').textContent = left === null ? 'Todos los relojes están parados' : 'Se reanuda en';
+  $('to-hold-count').textContent = left === null ? '' : left;
+}
 function updateClocks() {
   if (!state) return;
-  const now = Date.now() + offset, t = state;
+  // En pausa, la hora de la partida es la del momento en que se paró.
+  const now = onHold() ? state.hold.since : Date.now() + offset, t = state;
+  updateHold(t);
   tournamentWelcome.update(roomGone ? null : t, connected, now);
   const closing = arenaClosing(t, now);
   if (closing !== lastArenaClosing) { lastArenaClosing = closing; renderWaiting(); }
@@ -1355,14 +1388,14 @@ function updateClocks() {
   const starting = t.status === 'waiting' && !!t.launchAt;
   const between = !presencial(t) && !arena(t) && t.status === 'between' && Number.isFinite(t.nextRoundAt);
   const roundCountdown = $('to-round-countdown');
-  roundCountdown.hidden = (!between && !starting) || !connected || roomGone;
+  roundCountdown.hidden = (!between && !starting) || !connected || roomGone || onHold() || !$('to-hold').hidden;
   if (between || starting) {
     const seconds = Math.max(0, Math.ceil(((starting ? t.launchAt : t.nextRoundAt) - now) / 1000));
     $('to-round-countdown-label').textContent = starting ? 'El torneo empieza en' : t.segments && !t.segmentEndsAt ? `El tramo ${t.segment + 1} (${paceText(t.segments[t.segment])}) empieza en` : `${t.challenge ? 'La partida' : 'La ronda'} ${t.round + 1} empieza en`;
     $('to-round-countdown-value').textContent = seconds;
   }
   // En la sala de espera la cuenta atrás grande ya dice cuándo empieza.
-  $('to-phase').textContent = isMatch(t) && t.status === 'between' ? 'Entre partidas'
+  $('to-phase').textContent = onHold() ? 'En pausa' : isMatch(t) && t.status === 'between' ? 'Entre partidas'
     : isMatch(t) && t.status === 'playing' ? (t.segments ? `Tramo ${t.segment + 1} de ${t.segments.length}` : `Partida ${t.round} de ${t.rounds}`)
     : isMatch(t) && t.status === 'finished' ? 'Match terminado'
     : t.status === 'waiting' || t.challenge ? ''
@@ -1403,8 +1436,8 @@ function updateClocks() {
   if (!$('to-focus-next').hidden) $('to-focus-status').textContent = closing ? (playingNow ? 'Tu partida cuenta para la clasificación final' : 'Esperando las últimas partidas') : me?.paused ? 'Has salido del torneo' : playingNow ? 'Partida en juego' : $('to-phase').textContent || 'Partida terminada';
   const g = t.game; if (!g) return;
   for (const id of ['to-player-top', 'to-player-bottom']) {
-    const el = $(id), color = el.dataset.color, running = !g.result && g.turn === color;
-    const remaining = (color === 'w' ? g.whiteMs : g.blackMs) - (running ? Math.max(0, now - g.lastAt) : 0);
+    const el = $(id), color = el.dataset.color, running = !g.result && g.turn === color && !onHold();
+    const remaining = (color === 'w' ? g.whiteMs : g.blackMs) - (!g.result && g.turn === color ? Math.max(0, now - g.lastAt) : 0);
     el.querySelector('strong').textContent = clock(remaining);
     el.classList.toggle('running', running); el.classList.toggle('urgent', running && remaining < 20000);
   }
@@ -2218,6 +2251,13 @@ $('to-promotion-options').addEventListener('click', event => {
 });
 $('to-change-name').addEventListener('click', () => { editingName = true; renderJoin(); $('to-name').select(); $('to-name').focus(); });
 $('to-berserk').addEventListener('click', () => send({ type: 'berserk', game: state.game.id }));
+$('to-hold-button').addEventListener('click', () => {
+  const h = state?.hold;
+  holdAsked = false;
+  send({ type: h?.since ? 'hold-resume' : h ? 'hold-decline' : 'hold-ask' });
+});
+$('to-hold-yes').addEventListener('click', () => send({ type: 'hold-accept' }));
+$('to-hold-no').addEventListener('click', () => send({ type: 'hold-decline' }));
 $('to-offer').addEventListener('click', () => send({ type: 'offer-draw', game: state.game.id }));
 $('to-accept').addEventListener('click', () => send({ type: 'accept-draw', game: state.game.id }));
 $('to-decline').addEventListener('click', () => send({ type: 'decline-draw', game: state.game.id }));
